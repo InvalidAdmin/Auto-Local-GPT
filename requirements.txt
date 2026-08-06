@@ -2,7 +2,7 @@ beautifulsoup4
 colorama==0.4.6
 playsound==1.2.2
 python-dotenv==1.0.0
-pyyaml==6.0
+pyyaml==6.0.2
 readability-lxml==0.8.1
 requests
 tiktoken==0.3.3
@@ -19,4 +19,4 @@ ollama
 openai
 huggingface_hub
 flask
-click>=8.4.2
+click
