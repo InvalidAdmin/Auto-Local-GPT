@@ -25,11 +25,14 @@ body {
 
 .shell {
   display: grid;
-  grid-template-columns: 17.5rem 1fr;
+  /* auto sidebar track collapses to 0 when the sidebar is display:none;
+     inset is pinned to column 2 so it always fills the remaining space. */
+  grid-template-columns: auto minmax(0, 1fr);
   min-height: 100vh;
 }
 
 .sidebar {
+  width: 17.5rem;
   background: color-mix(in srgb, var(--sidebar) 88%, white);
   border-right: 1px solid var(--line);
   padding: 1.25rem 0.9rem;
@@ -78,6 +81,7 @@ body {
 .sidebar-footer { margin-top: auto; padding: 0.5rem; }
 
 .inset {
+  grid-column: 2;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -212,7 +216,9 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 
 @media (max-width: 960px) {
   .shell { grid-template-columns: 1fr; }
+  .inset { grid-column: 1; }
   .sidebar {
+    width: auto;
     position: sticky;
     top: 0;
     z-index: 5;
