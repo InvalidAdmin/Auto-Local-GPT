@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Auto-Local-GPT</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/app.css" />
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand-mark">ALG</div>
+        <div>
+          <div class="brand-name">Auto-Local-GPT</div>
+          <div class="brand-sub">local inference only</div>
+        </div>
+      </div>
+
+      <nav class="nav">
+        <button class="nav-item active" data-view="task">New Task</button>
+        <button class="nav-item" data-view="agents">Agents</button>
+        <button class="nav-item" data-view="models">Models</button>
+        <button class="nav-item" data-view="files">Files</button>
+        <button class="nav-item" data-view="settings">Settings</button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div id="backend-pill" class="pill">backend: …</div>
+      </div>
+    </aside>
+
+    <main class="inset">
+      <header class="inset-header">
+        <button class="ghost" id="sidebar-toggle" aria-label="Toggle sidebar">☰</button>
+        <h1 id="view-title">New Task</h1>
+        <div id="session-pill" class="pill muted">idle</div>
+      </header>
+
+      <section class="view" id="view-task">
+        <div class="hero-row">
+          <div>
+            <p class="lede">Describe a goal, run the agent against your local model, and approve each action.</p>
+          </div>
+          <div class="actions">
+            <button id="btn-start" class="primary">Run agent</button>
+            <button id="btn-stop" class="ghost">Stop</button>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="panel">
+            <label>Goal / task prompt</label>
+            <textarea id="task-input" rows="4" placeholder="Research a topic offline and write a summary file…"></textarea>
+            <div class="row">
+              <label class="check"><input type="checkbox" id="auto-authorize" /> Auto-approve commands</label>
+              <label class="check"><input type="checkbox" id="continuous" /> Continuous mode</label>
+            </div>
+          </div>
+          <div class="panel">
+            <label>Pending command</label>
+            <pre id="pending-command" class="code-block">None</pre>
+            <div class="actions">
+              <button id="btn-approve" class="primary" disabled>Approve (y)</button>
+              <button id="btn-reject" class="ghost" disabled>Stop (n)</button>
+            </div>
+            <input id="feedback" placeholder="Or send feedback instead of approving…" />
+            <button id="btn-feedback" class="ghost" disabled>Send feedback</button>
+          </div>
+        </div>
+
+        <div class="panel log-panel">
+          <div class="panel-title">Run timeline</div>
+          <div id="event-log" class="event-log"></div>
+        </div>
+      </section>
+
+      <section class="view hidden" id="view-agents">
+        <p class="lede">Configure the local agent profile used for autonomous runs.</p>
+        <div class="panel form">
+          <label>Name</label>
+          <input id="ai-name" />
+          <label>Role</label>
+          <textarea id="ai-role" rows="3"></textarea>
+          <label>Goals (one per line)</label>
+          <textarea id="ai-goals" rows="5"></textarea>
+          <button id="btn-save-agent" class="primary">Save agent</button>
+          <div id="agent-save-status" class="status"></div>
+        </div>
+      </section>
+
+      <section class="view hidden" id="view-models">
+        <p class="lede">Probe local backends and manage GGUF weights. Hugging Face is download-only.</p>
+        <div class="grid-2">
+          <div class="panel">
+            <div class="panel-title">Backends</div>
+            <div id="backend-list" class="list"></div>
+            <button id="btn-refresh-backends" class="ghost">Refresh</button>
+          </div>
+          <div class="panel">
+            <div class="panel-title">Download from Hugging Face</div>
+            <input id="hf-repo" placeholder="TheBloke/vicuna-13B-GGUF" />
+            <input id="hf-file" placeholder="optional filename.gguf" />
+            <button id="btn-download" class="primary">Download to ./models</button>
+            <div id="download-status" class="status"></div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-title">Discovered local models</div>
+          <div id="model-list" class="list"></div>
+        </div>
+      </section>
+
+      <section class="view hidden" id="view-files">
+        <p class="lede">Artifacts written under <code>outputs/</code>.</p>
+        <div class="panel">
+          <div id="file-list" class="list"></div>
+          <button id="btn-refresh-files" class="ghost">Refresh</button>
+        </div>
+      </section>
+
+      <section class="view hidden" id="view-settings">
+        <p class="lede">Local inference settings for this process. Persist permanently via <code>.env</code>.</p>
+        <div class="panel form">
+          <label>Inference backend</label>
+          <select id="set-backend">
+            <option value="llama.cpp">llama.cpp (default)</option>
+            <option value="ollama">ollama</option>
+            <option value="lm-studio">lm-studio</option>
+            <option value="openai-compat">openai-compat</option>
+          </select>
+          <label>Smart model path / id</label>
+          <input id="set-model" />
+          <label>Temperature</label>
+          <input id="set-temp" type="number" step="0.01" min="0" max="2" />
+          <label>GPU layers (llama.cpp)</label>
+          <input id="set-gpu" type="number" step="1" min="0" />
+          <label>Context size</label>
+          <input id="set-ctx" type="number" step="1" min="512" />
+          <label class="check"><input type="checkbox" id="set-json" /> Force JSON output</label>
+          <label>Ollama host</label>
+          <input id="set-ollama" />
+          <label>LM Studio base URL</label>
+          <input id="set-lmstudio" />
+          <button id="btn-save-settings" class="primary">Apply settings</button>
+          <div id="settings-status" class="status"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

@@ -2,7 +2,7 @@
 
 The primary goal of this project is to enable users to easily load their own AI models and run them autonomously in a loop with goals they set, without requiring an API key or an account on some website. The focus is on compatibility with a broad range of AI models and ease of use.
 
-This project should be considered UNSTABLE for the moment.  Keep in mind that this project is in its infancy and barely working, and sometimes not at all.  Hugging Face transformers are being added right now, as well as updates to the current LLaMA/Alpaca-based compatibility.
+This project should be considered UNSTABLE for the moment. Keep in mind that this project is in its infancy and barely working, and sometimes not at all.
 
 Reasons why this project matters:
 
@@ -12,63 +12,65 @@ Reasons why this project matters:
   such as with White Hat or Red Team security testing
 - You are bored and have powerful hardware just sitting around.
 
-This project is more geared towards folks with a lot of CPU power, a ridiculous amount of RAM, and a lot of time for the AI model to process. Inevitably, someone out there will try to run this on their old Intel i3 with 8GB of RAM, but they are not likely to have success. If they somehow do, it will be several hours of 100% CPU use to give a large response from a small LLM.
+This project is more geared towards folks with a lot of CPU power, a ridiculous amount of RAM, and a lot of time for the AI model to process.
 
 The minimum recommended hardware for the project is:
 - A modern high-end CPU with at least 16 threads
 - At least 64GB of RAM
 
-Development for this project is happening on 2 Dell PowerEdge rack servers:
+## Local inference backends
 
-R820:
-- 4x Xeon 12 core processors, 96 threads total
-- 768 GB of RAM
+Auto-Local-GPT is **local-only**. Cloud chat APIs are not used for inference.
 
-R810:
-- 4x Xeon 10 core processors, 80 threads total
-- 256 GB of RAM
+| Backend | `INFERENCE_BACKEND` | Notes |
+|---|---|---|
+| **llama.cpp** (default) | `llama.cpp` | In-process via `llama-cpp-python`, JSON grammar constrained decoding |
+| **Ollama** | `ollama` | Talks to a local Ollama daemon (`format=json`) |
+| **LM Studio** | `lm-studio` | OpenAI-compatible server (default `http://localhost:1234/v1`) |
+| **OpenAI-compatible** | `openai-compat` | llama.cpp server / llamafile / similar local gateways |
 
-Even with these servers, there is sometimes wait time of up to 20 minutes for a medium-sized response. With code that is not yet integrated into this project, using the R810 with 256 GB of RAM, it usually cannot run larger than a 30B sized LLM, and the largest without running out of RAM is a 65B Int4 [TianXxx/llama-65b-int4](https://huggingface.co/TianXxx/llama-65b-int4).  On the R820 with 768GB of RAM, it can comfortably run [facebook/galactica-120b](https://huggingface.co/facebook/galactica-120b), and can barely run [bigscience/bloomz](https://huggingface.co/bigscience/bloomz) with special settings.
+Hugging Face is used **only to download** model weights into `./models` (or a path you choose). Inference still runs on one of the local backends above.
+
+Model discovery also scans LM Studio caches when present (`~/.cache/lm-studio/models`, `~/.lmstudio/models`, etc.).
+
+### Quick start (CLI)
+
+```bash
+cp .env.template .env
+# Point SMART_LLM_MODEL at a local .gguf file
+pip install -r requirements.txt
+python scripts/main.py
+```
+
+### Quick start (local web UI)
+
+The UI follows AutoGPT Platform-style chrome (sidebar + workspace) without cloud auth, billing, or marketplace publishing:
+
+- **New Task** — run / approve agent actions
+- **Agents** — name, role, goals
+- **Models** — probe backends, list local GGUFs, HF download
+- **Files** — artifacts under `outputs/`
+- **Settings** — local backend configuration
+
+```bash
+python scripts/web/app.py
+# open http://127.0.0.1:7860
+```
 
 ## Supported Models
----
-Hugging Face transformers are being added as a first priority and will happen soon.
 
-
-Currently, this uses [llama.cpp](https://github.com/ggerganov/llama.cpp), it should work with all models they support, including:
-* LLaMA
-* Alpaca
-* GPT4All
-* Chinese LLaMA / Alpaca
-* Vigogne (French)
-* Vicuna
-* Koala
-
-## Model Performance (the experience so far)
----
-
-### Response Quality
-So far I have tried 
-* Vicuna-13b-4BIT 
-* LLama-13B-4BIT
-
-Overall, the Vicuna model outperformed the original LLama model in terms of answering in the required JSON format and the comprehensibility of its answers. However, the Vicuna model has a tendency to start every answer with ### ASSISTANT. Further testing with other models is necessary to determine their performance.
-
-### Inference Speed
-The most significant issue at the moment is inference speed. As the agent is self-prompting, a few seconds of inference that are acceptable in a chatbot scenario become minutes and more. This makes testing things like different prompts difficult under these conditions.
+Through **llama.cpp** / GGUF (and Ollama / LM Studio catalogs), including LLaMA-family, Mistral, Vicuna, and other local weights those runtimes support.
 
 ## Discussion
-Please feel free to share your thoughts and experiences in the [discussion](https://github.com/InvalidAdmin/Auto-Local-GPT/discussions) area. What models did you try? How well did they work for you?
+
+Please feel free to share your thoughts and experiences in the [discussion](https://github.com/InvalidAdmin/Auto-Local-GPT/discussions) area.
 
 ## Future Plans
----
-1. Keep in step with upstream projects
-2. Use Hugging Face transformers and some logic that optimizes for various models, such as gpt-j and gpt-neox
-3. Search for LLMs and devise a menu to select which model to load
-4. Add GPU support via GPTQ
-5. Improve prompts
-6. Remove external API support (this is meant to be a completely self-contained agent)
-7. Add support for [Open Assistent](https://github.com/LAION-AI/Open-Assistant) models
+
+1. Keep in step with upstream projects (local features only)
+2. Improve prompts for smaller local models
+3. Expand GPU / quantization paths
+4. Keep the stack free of cloud inference dependencies
 
 ## History
 

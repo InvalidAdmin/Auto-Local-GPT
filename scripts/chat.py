@@ -134,6 +134,7 @@ def chat_with_ai(
             model=model,
             messages=current_context,
             max_tokens=tokens_remaining,
+            force_json=cfg.force_json,
         )
 
         # Update full message history
