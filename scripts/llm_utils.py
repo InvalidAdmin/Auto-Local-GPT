@@ -1,37 +1,40 @@
-from transformers import AutoTokenizer, AutoModelForCausalLM
+"""Chat completion helpers for local inference backends."""
+
 from config import Config
+from inference import CompletionRequest, get_backend
 
 cfg = Config()
-tokenizer = AutoTokenizer.from_pretrained(cfg.huggingface_model)
-model = AutoModelForCausalLM.from_pretrained(cfg.huggingface_model)
-
-def create_chat_completion(messages, temperature=0.36, max_tokens=0)->str:
-    inputs = tokenizer(messages[0]["content"], return_tensors='pt')
-    output = model.generate(input_ids=inputs['input_ids'], max_length=1024, temperature=temperature, do_sample=True, top_p=0.9, top_k=50)
-    response = tokenizer.decode(output[0], skip_special_tokens=True)
-    return response
-
-inputs = tokenizer(messages[0]["content"], return_tensors="pt")
-outputs = model.generate(
-    inputs["input_ids"],
-    do_sample=True,
-    max_length=1024,
-    temperature=temperature,
-    num_beams=5,
-    num_return_sequences=1,
-)
-response = tokenizer.decode(outputs[0], skip_special_tokens=True)
-return response
 
 
-"""
-from llama_cpp import Llama
-from config import Config
+# Back-compat alias used by memory providers. Lazily wraps the active backend.
+class _LLMProxy:
+    def embed(self, text):
+        return get_backend(cfg).embed(text)
 
-cfg = Config()
-llm = Llama(model_path=cfg.smart_llm_model, n_ctx=2048, embedding=True)
 
-def create_chat_completion(messages, model=None, temperature=0.36, max_tokens=0)->str:
-    response = llm(messages[0]["content"], stop=["Q:", "### Human:"], echo=False, temperature=temperature, max_tokens=max_tokens)
-    return response["choices"][0]["text"]
-"""
+llm = _LLMProxy()
+
+
+def create_chat_completion(
+    messages,
+    model=None,
+    temperature=None,
+    max_tokens=0,
+    force_json=True,
+) -> str:
+    """Create a chat completion using the configured local backend."""
+    backend = get_backend(cfg)
+    request = CompletionRequest(
+        messages=messages,
+        temperature=cfg.temperature if temperature is None else temperature,
+        max_tokens=max_tokens or 0,
+        force_json=force_json,
+        model=model,
+    )
+    if cfg.debug:
+        print(f"[inference] backend={backend.name} force_json={force_json}")
+        query = "\n".join(msg.get("content", "") for msg in messages)
+        print(query)
+
+    result = backend.create_chat_completion(request)
+    return result.text

@@ -1,5 +1,6 @@
 import yaml
 import data
+from config import Config
 import os
 
 class AIConfig:
@@ -29,7 +30,14 @@ class AIConfig:
         self.ai_goals = ai_goals
 
     # Soon this will go in a folder where it remembers more stuff about the run(s)
-    SAVE_FILE = os.path.join(os.path.dirname(__file__), '..', 'ai_settings.yaml')
+    cfg = Config()
+    _settings = cfg.ai_settings_file or "ai_settings.yaml"
+    if not os.path.isabs(_settings):
+        SAVE_FILE = os.path.abspath(
+            os.path.join(os.path.dirname(__file__), "..", _settings)
+        )
+    else:
+        SAVE_FILE = _settings
 
     @classmethod
     def load(cls: object, config_file: str=SAVE_FILE) -> object:
