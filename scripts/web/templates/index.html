@@ -62,7 +62,7 @@
           </div>
           <div class="panel">
             <label>Pending command</label>
-            <pre id="pending-command" class="code-block">None</pre>
+            <div id="pending-command" class="pending-panel">None — waiting for the agent to propose an action.</div>
             <div class="actions">
               <button id="btn-approve" class="primary" disabled>Approve (y)</button>
               <button id="btn-reject" class="ghost" disabled>Stop (n)</button>
@@ -73,7 +73,7 @@
         </div>
 
         <div class="panel log-panel">
-          <div class="panel-title">Run timeline</div>
+          <div class="panel-title">Conversation</div>
           <div id="event-log" class="event-log"></div>
         </div>
       </section>
