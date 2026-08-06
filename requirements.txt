@@ -15,4 +15,3 @@ redis
 orjson
 Pillow
 llama-cpp-python
-transformers

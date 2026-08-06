@@ -36,10 +36,13 @@ class Config(metaclass=Singleton):
         self.continuous_mode = False
         self.speak_mode = False
 
+        self.ai_settings_file = os.getenv("AI_SETTINGS_FILE")
         self.fast_llm_model = os.getenv("FAST_LLM_MODEL")
         self.smart_llm_model = os.getenv("SMART_LLM_MODEL")
         self.fast_token_limit = int(os.getenv("FAST_TOKEN_LIMIT", 1500))
         self.smart_token_limit = int(os.getenv("SMART_TOKEN_LIMIT", 2000))
+
+        self.gpu_layers = int(os.getenv("GPU_LAYERS"))
 
         self.elevenlabs_api_key = os.getenv("ELEVENLABS_API_KEY")
 
@@ -53,7 +56,6 @@ class Config(metaclass=Singleton):
         self.pinecone_region = os.getenv("PINECONE_ENV")
 
         self.image_provider = os.getenv("IMAGE_PROVIDER")
-        self.huggingface_model = os.getenv("HUGGINGFACE_MODEL")
         self.huggingface_api_token = os.getenv("HUGGINGFACE_API_TOKEN")
 
         # User agent headers to use when browsing web
@@ -68,6 +70,14 @@ class Config(metaclass=Singleton):
         self.memory_backend = os.getenv("MEMORY_BACKEND", 'local')
 
         self.EMBED_DIM = int(os.getenv("EMBED_DIM"))
+        
+        self.temperature = float(os.getenv("TEMPERATURE"))
+
+    def set_ai_settings_file(self, value: str):
+        self.ai_settings_file = value
+
+    def set_temperature(self, value: float):
+        self.temperature = value
 
     def set_continuous_mode(self, value: bool):
         """Set the continuous mode value."""
@@ -119,4 +129,3 @@ class Config(metaclass=Singleton):
     def set_debug_mode(self, value: bool):
         """Set the debug mode value."""
         self.debug = value
-
