@@ -384,6 +384,92 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .status { min-height: 1.2rem; color: var(--muted); font-size: 0.85rem; }
 .log-panel { min-height: 20rem; }
 
+.setup-banner {
+  margin: 0 1.75rem 0.5rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid #fdba74;
+  background: #fff7ed;
+  border-radius: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+.setup-title { font-weight: 600; }
+.setup-steps, .setup-issues {
+  margin: 0;
+  padding-left: 1.2rem;
+  color: #7c2d12;
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+.setup-steps li.done { color: #166534; }
+.code-block.compact { min-height: 3.5rem; max-height: 10rem; }
+.run-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin-top: 0.35rem;
+}
+.progress-track {
+  height: 0.45rem;
+  background: #e4e4e7;
+  border-radius: 999px;
+  overflow: hidden;
+}
+.progress-bar {
+  height: 100%;
+  width: 10%;
+  background: linear-gradient(90deg, #0f766e, #14b8a6);
+  border-radius: 999px;
+  transition: width 0.35s ease;
+}
+.progress-bar.pulse {
+  animation: pulsebar 1.2s ease-in-out infinite;
+}
+@keyframes pulsebar {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.25); }
+}
+.progress-meta {
+  display: flex;
+  gap: 0.85rem;
+  flex-wrap: wrap;
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+.step-badge {
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  color: #0f766e;
+  background: #ecfdf5;
+  border-radius: 999px;
+  padding: 0.1rem 0.45rem;
+  margin-left: auto;
+  margin-right: 0.35rem;
+}
+.list-item.active-model {
+  border-color: #0f766e;
+  box-shadow: inset 3px 0 0 #0f766e;
+}
+.list-item .actions {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.memory-text {
+  white-space: pre-wrap;
+  max-height: 8rem;
+  overflow: auto;
+}
+.sidebar-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
 @media (max-width: 960px) {
   .shell { grid-template-columns: 1fr; }
   .inset { grid-column: 1; }

@@ -37,6 +37,9 @@ class AgentSession:
         "Determine which next command to use, and respond using the format specified above:"
     )
     next_action_count: int = 0
+    step_count: int = 0
+    started_at: Optional[float] = None
+    thinking: bool = False
     running: bool = False
     paused_for_approval: bool = False
     pending_command: Optional[tuple[str, Any]] = None
@@ -49,10 +52,16 @@ class AgentSession:
 
     def __post_init__(self):
         self.prompt = self.ai_config.construct_full_prompt()
-        self.memory = get_memory(self.cfg, init=True)
+        # Preserve local memory across runs; UI can clear it explicitly.
+        self.memory = get_memory(self.cfg, init=False)
 
     def emit(self, kind: str, **payload):
-        event = {"type": kind, "ts": time.time(), **payload}
+        event = {
+            "type": kind,
+            "ts": time.time(),
+            "step": self.step_count,
+            **payload,
+        }
         self.events.append(event)
         # Keep a bounded in-memory log for the UI
         if len(self.events) > 500:
@@ -76,16 +85,31 @@ class AgentSession:
 
     def step_once(self) -> dict:
         """Execute one think → command → result cycle (or pause for approval)."""
-        self.emit("status", message="Thinking…")
-        assistant_reply = chat.chat_with_ai(
-            self.prompt,
-            self.user_input,
-            self.full_message_history,
-            self.memory,
-            self.cfg.fast_token_limit,
+        self.step_count += 1
+        self.thinking = True
+        self.emit(
+            "status",
+            message=f"Thinking… (step {self.step_count})",
+            phase="thinking",
         )
+        try:
+            assistant_reply = chat.chat_with_ai(
+                self.prompt,
+                self.user_input,
+                self.full_message_history,
+                self.memory,
+                self.cfg.fast_token_limit,
+            )
+        finally:
+            self.thinking = False
+
         thoughts = self.parse_thoughts(assistant_reply)
-        self.emit("assistant_reply", reply=assistant_reply, thoughts=thoughts)
+        self.emit(
+            "assistant_reply",
+            reply=assistant_reply,
+            thoughts=thoughts,
+            phase="thoughts",
+        )
 
         try:
             command_name, arguments = cmd.get_command(assistant_reply)
@@ -97,8 +121,8 @@ class AgentSession:
             "next_action",
             command=command_name,
             arguments=arguments,
+            phase="action",
         )
-
         needs_approval = (
             not self.continuous
             and not self.auto_authorize
@@ -203,8 +227,8 @@ class AgentSession:
         if self.running:
             return
         self.running = True
+        self.started_at = time.time()
         self._stop.clear()
-
         def _worker():
             steps = 0
             try:
@@ -214,20 +238,21 @@ class AgentSession:
                     outcome = self.step_once()
                     steps += 1
                     if outcome.get("status") == "awaiting_approval":
-                        # Wait until approve() is called or stop
+                        # Wait until approve() is called or stop, then think again.
                         while self.paused_for_approval and not self._stop.is_set():
                             time.sleep(0.2)
                         if self._stop.is_set():
                             break
                         continue
-                    if not self.continuous and self.next_action_count <= 0 and not self.auto_authorize:
-                        # Single-step mode for the UI unless continuous/auto
+                    # auto-authorize / continuous path (no approval pause)
+                    if not self.continuous and self.next_action_count <= 0:
                         break
             except Exception as exc:  # noqa: BLE001
                 self.emit("error", message=str(exc), traceback=traceback.format_exc())
             finally:
                 self.running = False
-                self.emit("status", message="Idle")
+                self.thinking = False
+                self.emit("status", message="Idle", phase="idle")
 
         self._thread = threading.Thread(target=_worker, daemon=True)
         self._thread.start()

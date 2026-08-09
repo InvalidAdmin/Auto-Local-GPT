@@ -2,6 +2,7 @@ const titles = {
   task: "New Task",
   agents: "Agents",
   models: "Models",
+  memory: "Memory",
   files: "Files",
   settings: "Settings",
 };
@@ -11,11 +12,20 @@ const els = {
   nav: [...document.querySelectorAll(".nav-item")],
   title: document.getElementById("view-title"),
   backendPill: document.getElementById("backend-pill"),
+  setupPill: document.getElementById("setup-pill"),
+  setupBanner: document.getElementById("setup-banner"),
   sessionPill: document.getElementById("session-pill"),
   eventLog: document.getElementById("event-log"),
   pending: document.getElementById("pending-command"),
   taskInput: document.getElementById("task-input"),
+  runProgress: document.getElementById("run-progress"),
+  progressBar: document.getElementById("progress-bar"),
+  progressLabel: document.getElementById("progress-label"),
+  progressSteps: document.getElementById("progress-steps"),
+  progressElapsed: document.getElementById("progress-elapsed"),
 };
+
+let setupReady = false;
 
 function showView(name) {
   els.views.forEach((v) => v.classList.toggle("hidden", v.id !== `view-${name}`));
@@ -25,6 +35,7 @@ function showView(name) {
   if (name === "files") refreshFiles();
   if (name === "agents") loadAgent();
   if (name === "settings") loadSettings();
+  if (name === "memory") refreshMemory();
 }
 
 els.nav.forEach((btn) => btn.addEventListener("click", () => showView(btn.dataset.view)));
@@ -75,8 +86,8 @@ function formatPlan(plan) {
 
 function extractThoughts(ev) {
   const thoughts = ev.thoughts || {};
-  // Parsed agent replies nest thoughts under thoughts.thoughts and command at top level
-  const inner = thoughts.thoughts && typeof thoughts.thoughts === "object" ? thoughts.thoughts : thoughts;
+  const inner =
+    thoughts.thoughts && typeof thoughts.thoughts === "object" ? thoughts.thoughts : thoughts;
   const command =
     (thoughts.command && typeof thoughts.command === "object" ? thoughts.command : null) ||
     (inner.command && typeof inner.command === "object" ? inner.command : null);
@@ -88,6 +99,10 @@ function extractThoughts(ev) {
     speak: inner.speak || "",
     command,
   };
+}
+
+function stepBadge(ev) {
+  return ev.step ? `<span class="step-badge">step ${escapeHtml(ev.step)}</span>` : "";
 }
 
 function renderAssistantBubble(ev) {
@@ -108,7 +123,7 @@ function renderAssistantBubble(ev) {
   ].join("");
   return `
     <article class="chat-msg agent">
-      <header class="chat-meta"><span class="who">Agent</span><time>${formatTime(ev.ts)}</time></header>
+      <header class="chat-meta"><span class="who">Thoughts</span>${stepBadge(ev)}<time>${formatTime(ev.ts)}</time></header>
       ${body}
       ${details ? `<div class="chat-details">${details}</div>` : ""}
     </article>`;
@@ -119,7 +134,8 @@ function renderActionBubble(ev) {
   return `
     <article class="chat-msg action ${waiting ? "awaiting" : ""}">
       <header class="chat-meta">
-        <span class="who">${waiting ? "Awaiting approval" : "Next action"}</span>
+        <span class="who">${waiting ? "Command · needs approval" : "Command"}</span>
+        ${stepBadge(ev)}
         <time>${formatTime(ev.ts)}</time>
       </header>
       <p class="chat-command"><code>${escapeHtml(ev.command || "unknown")}</code></p>
@@ -129,7 +145,6 @@ function renderActionBubble(ev) {
 
 function renderSystemBubble(ev) {
   let message = String(ev.message || "");
-  // Soften the machine-prefixed result strings into readable copy
   const returned = message.match(/^Command\s+(\S+)\s+returned:\s*([\s\S]*)$/i);
   const errored = message.match(/^Command\s+(\S+)\s+threw the following error:\s*([\s\S]*)$/i);
   let title = "Result";
@@ -143,7 +158,7 @@ function renderSystemBubble(ev) {
   }
   return `
     <article class="chat-msg system">
-      <header class="chat-meta"><span class="who">${escapeHtml(title)}</span><time>${formatTime(ev.ts)}</time></header>
+      <header class="chat-meta"><span class="who">${escapeHtml(title)}</span>${stepBadge(ev)}<time>${formatTime(ev.ts)}</time></header>
       <p class="chat-text">${escapeHtml(body)}</p>
     </article>`;
 }
@@ -152,6 +167,7 @@ function renderStatusLine(ev) {
   return `
     <div class="chat-status">
       <span>${escapeHtml(ev.message || "…")}</span>
+      ${stepBadge(ev)}
       <time>${formatTime(ev.ts)}</time>
     </div>`;
 }
@@ -162,7 +178,7 @@ function renderErrorBubble(ev) {
     : "";
   return `
     <article class="chat-msg error">
-      <header class="chat-meta"><span class="who">Error</span><time>${formatTime(ev.ts)}</time></header>
+      <header class="chat-meta"><span class="who">Error</span>${stepBadge(ev)}<time>${formatTime(ev.ts)}</time></header>
       <p class="chat-text">${escapeHtml(ev.message || "Something went wrong")}</p>
       ${trace}
     </article>`;
@@ -185,6 +201,7 @@ function renderEvent(ev) {
       const body = { ...ev };
       delete body.type;
       delete body.ts;
+      delete body.step;
       return `
         <article class="chat-msg system">
           <header class="chat-meta"><span class="who">${escapeHtml(ev.type || "event")}</span><time>${formatTime(ev.ts)}</time></header>
@@ -197,10 +214,9 @@ function renderEvent(ev) {
 function renderEvents(events) {
   const list = events || [];
   if (!list.length) {
-    els.eventLog.innerHTML = `<div class="chat-empty">Run the agent to see a readable conversation here — thoughts, proposed actions, and results.</div>`;
+    els.eventLog.innerHTML = `<div class="chat-empty">Run the agent to see thoughts, commands, and results as a conversation.</div>`;
     return;
   }
-  // Chronological (oldest → newest) so it reads like a chat transcript
   els.eventLog.innerHTML = list.map(renderEvent).join("");
   els.eventLog.scrollTop = els.eventLog.scrollHeight;
 }
@@ -213,18 +229,79 @@ function escapeHtml(s) {
 }
 
 function formatPendingCommand(pending) {
-  if (!pending || !pending.command) return "None — waiting for the agent to propose an action.";
+  if (!pending || !pending.command) {
+    return "None — waiting for the agent to propose an action.";
+  }
   const args = formatArgs(pending.arguments);
   return `<div class="pending-readable">
     <div class="pending-cmd"><code>${escapeHtml(pending.command)}</code></div>
-    ${args || "<p class=\"muted\">No arguments</p>"}
+    ${args || '<p class="muted">No arguments</p>'}
   </div>`;
 }
 
 function setApprovalEnabled(on) {
-  ["btn-approve", "btn-reject", "btn-feedback"].forEach((id) => {
+  ["btn-approve", "btn-approve-3", "btn-reject", "btn-feedback"].forEach((id) => {
     document.getElementById(id).disabled = !on;
   });
+}
+
+function updateProgress(state) {
+  const active = state.active && (state.running || state.paused_for_approval || state.thinking);
+  els.runProgress.classList.toggle("hidden", !active);
+  if (!active) return;
+  let label = "Idle";
+  let pct = 15;
+  if (state.thinking) {
+    label = "Waiting on local model…";
+    pct = 70;
+  } else if (state.paused_for_approval) {
+    label = "Awaiting your approval";
+    pct = 100;
+  } else if (state.running) {
+    label = "Running";
+    pct = 40;
+  }
+  els.progressLabel.textContent = label;
+  els.progressSteps.textContent = `step ${state.step_count || 0}`;
+  els.progressElapsed.textContent = `${state.elapsed_seconds || 0}s`;
+  els.progressBar.style.width = `${pct}%`;
+  els.progressBar.classList.toggle("pulse", !!state.thinking);
+}
+
+async function refreshSetup() {
+  const status = await api("/api/setup/status");
+  setupReady = !!status.ready;
+  els.setupPill.textContent = setupReady ? "setup: ready" : "setup: needs work";
+  els.setupPill.className = setupReady ? "pill" : "pill warn";
+
+  const banner = els.setupBanner;
+  if (setupReady) {
+    banner.classList.add("hidden");
+    banner.innerHTML = "";
+  } else {
+    banner.classList.remove("hidden");
+    const issues = (status.issues || []).map((i) => `<li>${escapeHtml(i)}</li>`).join("");
+    banner.innerHTML = `
+      <div class="setup-title">Finish local setup before running the agent</div>
+      <ol class="setup-steps">${(status.steps || [])
+        .map(
+          (s) =>
+            `<li class="${s.done ? "done" : ""}"><strong>${escapeHtml(s.label)}</strong> — ${escapeHtml(
+              s.detail || "",
+            )}</li>`,
+        )
+        .join("")}</ol>
+      <ul class="setup-issues">${issues}</ul>
+      <div class="actions">
+        <button class="primary" data-goto="models">Open Models</button>
+        <button class="ghost" data-goto="settings">Open Settings</button>
+      </div>`;
+    banner.querySelectorAll("[data-goto]").forEach((btn) => {
+      btn.addEventListener("click", () => showView(btn.dataset.goto));
+    });
+  }
+  document.getElementById("btn-start").disabled = !setupReady;
+  return status;
 }
 
 async function refreshSession() {
@@ -240,11 +317,14 @@ async function refreshSession() {
     pill.className = "pill warn";
     setApprovalEnabled(true);
     els.pending.innerHTML = formatPendingCommand(state.pending_command);
+  } else if (state.thinking) {
+    pill.textContent = "thinking";
+    pill.className = "pill";
+    setApprovalEnabled(false);
   } else if (state.running) {
     pill.textContent = "running";
     pill.className = "pill";
     setApprovalEnabled(false);
-    // Keep last pending display while thinking; clear only when truly idle
   } else {
     pill.textContent = "idle";
     pill.className = "pill muted";
@@ -253,6 +333,7 @@ async function refreshSession() {
       els.pending.innerHTML = formatPendingCommand(null);
     }
   }
+  updateProgress(state);
   renderEvents(state.events || []);
   if (state.backend) {
     els.backendPill.textContent = `backend: ${state.backend}`;
@@ -268,7 +349,9 @@ async function refreshBackends() {
       (b) => `<div class="list-item">
         <div>
           <div class="title">${escapeHtml(b.name)}</div>
-          <div class="meta">${escapeHtml(b.detail || "")}${b.endpoint ? " · " + escapeHtml(b.endpoint) : ""}</div>
+          <div class="meta">${escapeHtml(b.detail || "")}${
+            b.endpoint ? " · " + escapeHtml(b.endpoint) : ""
+          }</div>
         </div>
         <span class="badge ${b.available ? "" : "off"}">${b.available ? "available" : "offline"}</span>
       </div>`,
@@ -281,20 +364,43 @@ async function refreshModels() {
   const data = await api("/api/models");
   const root = document.getElementById("model-list");
   if (!data.models.length) {
-    root.innerHTML = `<div class="list-item"><div class="meta">No local models found under ./models or LM Studio caches.</div></div>`;
+    root.innerHTML = `<div class="list-item"><div class="meta">No local models found under ./models or LM Studio caches. Download a GGUF above.</div></div>`;
     return;
   }
   root.innerHTML = data.models
     .map(
-      (m) => `<div class="list-item">
+      (m) => `<div class="list-item ${m.active ? "active-model" : ""}">
         <div>
           <div class="title">${escapeHtml(m.name)}</div>
           <div class="meta">${escapeHtml(m.path)}</div>
         </div>
-        <span class="badge">${escapeHtml(m.source)} · ${escapeHtml(m.format)}</span>
+        <div class="actions">
+          <span class="badge">${escapeHtml(m.source)} · ${escapeHtml(m.format)}</span>
+          <button class="ghost btn-use-model" data-path="${encodeURIComponent(m.path)}" ${
+            m.active ? "disabled" : ""
+          }>${m.active ? "Active" : "Use"}</button>
+        </div>
       </div>`,
     )
     .join("");
+  root.querySelectorAll(".btn-use-model").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      btn.disabled = true;
+      btn.textContent = "Saving…";
+      try {
+        await api("/api/models/select", {
+          method: "POST",
+          body: JSON.stringify({ path: decodeURIComponent(btn.dataset.path), persist: true }),
+        });
+        await refreshModels();
+        await refreshSetup();
+      } catch (err) {
+        btn.textContent = "Use";
+        btn.disabled = false;
+        alert(err.message);
+      }
+    });
+  });
 }
 
 async function refreshFiles() {
@@ -309,9 +415,65 @@ async function refreshFiles() {
       (f) => `<div class="list-item">
         <div>
           <div class="title">${escapeHtml(f.name)}</div>
-          <div class="meta">${escapeHtml(f.path)}</div>
+          <div class="meta">${escapeHtml(f.path)} · ${f.size_bytes} bytes</div>
         </div>
-        <a class="badge" href="/files/${encodeURIComponent(f.path)}">open</a>
+        <div class="actions">
+          ${
+            f.previewable
+              ? `<button class="ghost btn-preview" data-path="${encodeURIComponent(f.path)}">Preview</button>`
+              : ""
+          }
+          <a class="badge" href="/files/${encodeURIComponent(f.path)}">open</a>
+          <button class="ghost btn-delete-file" data-path="${encodeURIComponent(f.path)}">Delete</button>
+        </div>
+      </div>`,
+    )
+    .join("");
+
+  root.querySelectorAll(".btn-preview").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      try {
+        const path = decodeURIComponent(btn.dataset.path);
+        const preview = await api(`/api/files/preview?path=${encodeURIComponent(path)}`);
+        document.getElementById("file-preview").textContent =
+          preview.text + (preview.truncated ? "\n\n…truncated…" : "");
+      } catch (err) {
+        document.getElementById("file-preview").textContent = err.message;
+      }
+    });
+  });
+  root.querySelectorAll(".btn-delete-file").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const path = decodeURIComponent(btn.dataset.path);
+      if (!confirm(`Delete ${path}?`)) return;
+      await api("/api/files", {
+        method: "DELETE",
+        body: JSON.stringify({ path }),
+      });
+      document.getElementById("file-preview").textContent = "Select a file to preview.";
+      await refreshFiles();
+    });
+  });
+}
+
+async function refreshMemory() {
+  const data = await api("/api/memory");
+  document.getElementById("memory-meta").textContent =
+    `${data.count || 0} entries · backend ${data.backend || "local"}`;
+  const root = document.getElementById("memory-list");
+  if (!data.items?.length) {
+    root.innerHTML = `<div class="list-item"><div class="meta">Memory is empty.</div></div>`;
+    return;
+  }
+  root.innerHTML = data.items
+    .slice()
+    .reverse()
+    .map(
+      (item) => `<div class="list-item">
+        <div>
+          <div class="title">#${item.index}</div>
+          <div class="meta memory-text">${escapeHtml(item.text)}</div>
+        </div>
       </div>`,
     )
     .join("");
@@ -333,24 +495,34 @@ async function loadSettings() {
   document.getElementById("set-ctx").value = s.n_ctx ?? 2048;
   document.getElementById("set-json").checked = !!s.force_json;
   document.getElementById("set-ollama").value = s.ollama_host || "";
+  document.getElementById("set-ollama-model").value = s.ollama_model || "";
   document.getElementById("set-lmstudio").value = s.lm_studio_base_url || "";
+  document.getElementById("set-openai-compat").value = s.openai_compat_base_url || "";
 }
 
 document.getElementById("btn-start").addEventListener("click", async () => {
-  const goal = els.taskInput.value.trim();
-  const payload = {
-    continuous: document.getElementById("continuous").checked,
-    auto_authorize: document.getElementById("auto-authorize").checked,
-    max_steps: document.getElementById("continuous").checked ? null : 1,
-  };
-  if (goal) {
-    const agent = await api("/api/agent");
-    payload.ai_name = agent.ai_name || "Local-GPT";
-    payload.ai_role = agent.ai_role;
-    payload.ai_goals = [goal, ...(agent.ai_goals || []).slice(0, 4)];
+  try {
+    await refreshSetup();
+    if (!setupReady) {
+      alert("Finish local setup first (see banner).");
+      return;
+    }
+    const goal = els.taskInput.value.trim();
+    const payload = {
+      continuous: document.getElementById("continuous").checked,
+      auto_authorize: document.getElementById("auto-authorize").checked,
+    };
+    if (goal) {
+      const agent = await api("/api/agent");
+      payload.ai_name = agent.ai_name || "Local-GPT";
+      payload.ai_role = agent.ai_role;
+      payload.ai_goals = [goal, ...(agent.ai_goals || []).slice(0, 4)];
+    }
+    await api("/api/session/start", { method: "POST", body: JSON.stringify(payload) });
+    await refreshSession();
+  } catch (err) {
+    alert(err.message);
   }
-  await api("/api/session/start", { method: "POST", body: JSON.stringify(payload) });
-  await refreshSession();
 });
 
 document.getElementById("btn-stop").addEventListener("click", async () => {
@@ -362,6 +534,14 @@ document.getElementById("btn-approve").addEventListener("click", async () => {
   await api("/api/session/approve", {
     method: "POST",
     body: JSON.stringify({ decision: "y" }),
+  });
+  await refreshSession();
+});
+
+document.getElementById("btn-approve-3").addEventListener("click", async () => {
+  await api("/api/session/approve", {
+    method: "POST",
+    body: JSON.stringify({ decision: "y", count: 3 }),
   });
   await refreshSession();
 });
@@ -383,6 +563,22 @@ document.getElementById("btn-feedback").addEventListener("click", async () => {
   await refreshSession();
 });
 
+document.getElementById("btn-test-chat").addEventListener("click", async () => {
+  const input = document.getElementById("test-chat-input");
+  const out = document.getElementById("test-chat-result");
+  out.textContent = "Sending to local backend…";
+  try {
+    const result = await api("/api/chat/test", {
+      method: "POST",
+      body: JSON.stringify({ message: input.value || "Hello from Auto-Local-GPT" }),
+    });
+    out.textContent = `[${result.backend}] ${result.model || ""}\n\n${result.reply}`;
+    await refreshSetup();
+  } catch (err) {
+    out.textContent = err.message;
+  }
+});
+
 document.getElementById("btn-save-agent").addEventListener("click", async () => {
   const goals = document
     .getElementById("ai-goals")
@@ -402,6 +598,12 @@ document.getElementById("btn-save-agent").addEventListener("click", async () => 
 
 document.getElementById("btn-refresh-backends").addEventListener("click", refreshModels);
 document.getElementById("btn-refresh-files").addEventListener("click", refreshFiles);
+document.getElementById("btn-refresh-memory").addEventListener("click", refreshMemory);
+document.getElementById("btn-clear-memory").addEventListener("click", async () => {
+  if (!confirm("Clear all local memory entries?")) return;
+  await api("/api/memory/clear", { method: "POST", body: "{}" });
+  await refreshMemory();
+});
 
 document.getElementById("btn-download").addEventListener("click", async () => {
   const status = document.getElementById("download-status");
@@ -416,29 +618,46 @@ document.getElementById("btn-download").addEventListener("click", async () => {
     });
     status.textContent = `Saved to ${result.path}`;
     await refreshModels();
+    await refreshSetup();
   } catch (err) {
     status.textContent = err.message;
   }
 });
 
 document.getElementById("btn-save-settings").addEventListener("click", async () => {
-  await api("/api/settings", {
-    method: "POST",
-    body: JSON.stringify({
-      inference_backend: document.getElementById("set-backend").value,
-      smart_llm_model: document.getElementById("set-model").value,
-      temperature: Number(document.getElementById("set-temp").value),
-      gpu_layers: Number(document.getElementById("set-gpu").value),
-      n_ctx: Number(document.getElementById("set-ctx").value),
-      force_json: document.getElementById("set-json").checked,
-      ollama_host: document.getElementById("set-ollama").value,
-      lm_studio_base_url: document.getElementById("set-lmstudio").value,
-    }),
-  });
-  document.getElementById("settings-status").textContent = "Applied for this process.";
-  await refreshBackends();
+  try {
+    const result = await api("/api/settings", {
+      method: "POST",
+      body: JSON.stringify({
+        inference_backend: document.getElementById("set-backend").value,
+        smart_llm_model: document.getElementById("set-model").value,
+        temperature: Number(document.getElementById("set-temp").value),
+        gpu_layers: Number(document.getElementById("set-gpu").value),
+        n_ctx: Number(document.getElementById("set-ctx").value),
+        force_json: document.getElementById("set-json").checked,
+        ollama_host: document.getElementById("set-ollama").value,
+        ollama_model: document.getElementById("set-ollama-model").value,
+        lm_studio_base_url: document.getElementById("set-lmstudio").value,
+        openai_compat_base_url: document.getElementById("set-openai-compat").value,
+        persist: document.getElementById("set-persist").checked,
+      }),
+    });
+    document.getElementById("settings-status").textContent = result.persisted
+      ? `Saved to ${result.env_path}`
+      : "Applied for this process only.";
+    await refreshBackends();
+    await refreshSetup();
+  } catch (err) {
+    document.getElementById("settings-status").textContent = err.message;
+  }
 });
 
+refreshSetup().catch(console.error);
 refreshBackends().catch(console.error);
 refreshSession().catch(console.error);
-setInterval(() => refreshSession().catch(() => {}), 1500);
+setInterval(() => {
+  refreshSession().catch(() => {});
+}, 1500);
+setInterval(() => {
+  refreshSetup().catch(() => {});
+}, 8000);
