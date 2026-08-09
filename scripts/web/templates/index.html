@@ -193,6 +193,11 @@
           <input id="set-lmstudio" />
           <label>OpenAI-compat base URL</label>
           <input id="set-openai-compat" />
+          <label>Local API key <span class="muted">(LM Studio / openai-compat; optional)</span></label>
+          <input id="set-local-api-key" type="password" autocomplete="off" placeholder="lm-studio or your server key" />
+          <label class="check"><input type="checkbox" id="set-show-api-key" /> Show API key</label>
+          <label>Hugging Face token <span class="muted">(download-only)</span></label>
+          <input id="set-hf-token" type="password" autocomplete="off" placeholder="optional hf_… token" />
           <label class="check"><input type="checkbox" id="set-persist" checked /> Persist to .env</label>
           <button id="btn-save-settings" class="primary">Save settings</button>
           <div id="settings-status" class="status"></div>

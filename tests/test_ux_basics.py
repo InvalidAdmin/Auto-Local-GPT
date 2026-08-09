@@ -107,12 +107,19 @@ class WebApiIntegrationTests(unittest.TestCase):
                         "inference_backend": "ollama",
                         "persist": True,
                         "temperature": 0.5,
+                        "local_openai_api_key": "secret-local-key",
                     },
                 )
                 self.assertEqual(res.status_code, 200)
                 text = env_path.read_text(encoding="utf-8")
                 self.assertIn("INFERENCE_BACKEND=ollama", text)
                 self.assertIn("TEMPERATURE=0.5", text)
+                self.assertIn("LOCAL_OPENAI_API_KEY=secret-local-key", text)
+                get_res = self.client.get("/api/settings")
+                self.assertEqual(get_res.status_code, 200)
+                self.assertEqual(
+                    get_res.get_json().get("local_openai_api_key"), "secret-local-key"
+                )
 
     def test_memory_list_and_clear(self):
         res = self.client.get("/api/memory")

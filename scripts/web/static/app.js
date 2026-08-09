@@ -498,6 +498,8 @@ async function loadSettings() {
   document.getElementById("set-ollama-model").value = s.ollama_model || "";
   document.getElementById("set-lmstudio").value = s.lm_studio_base_url || "";
   document.getElementById("set-openai-compat").value = s.openai_compat_base_url || "";
+  document.getElementById("set-local-api-key").value = s.local_openai_api_key || "";
+  document.getElementById("set-hf-token").value = s.huggingface_api_token || "";
 }
 
 document.getElementById("btn-start").addEventListener("click", async () => {
@@ -639,6 +641,8 @@ document.getElementById("btn-save-settings").addEventListener("click", async () 
         ollama_model: document.getElementById("set-ollama-model").value,
         lm_studio_base_url: document.getElementById("set-lmstudio").value,
         openai_compat_base_url: document.getElementById("set-openai-compat").value,
+        local_openai_api_key: document.getElementById("set-local-api-key").value,
+        huggingface_api_token: document.getElementById("set-hf-token").value,
         persist: document.getElementById("set-persist").checked,
       }),
     });
@@ -650,6 +654,11 @@ document.getElementById("btn-save-settings").addEventListener("click", async () 
   } catch (err) {
     document.getElementById("settings-status").textContent = err.message;
   }
+});
+
+document.getElementById("set-show-api-key")?.addEventListener("change", (ev) => {
+  document.getElementById("set-local-api-key").type = ev.target.checked ? "text" : "password";
+  document.getElementById("set-hf-token").type = ev.target.checked ? "text" : "password";
 });
 
 refreshSetup().catch(console.error);
