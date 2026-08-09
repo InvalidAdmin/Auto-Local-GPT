@@ -46,11 +46,12 @@ python scripts/main.py
 
 The UI follows AutoGPT Platform-style chrome (sidebar + workspace) without cloud auth, billing, or marketplace publishing:
 
-- **New Task** — run / approve agent actions
+- **New Task** — setup banner, Test chat, run / approve agent actions, progress
 - **Agents** — name, role, goals
-- **Models** — probe backends, list local GGUFs, HF download
-- **Files** — artifacts under `outputs/`
-- **Settings** — local backend configuration
+- **Models** — probe backends, click **Use** to select a GGUF, HF download
+- **Memory** — inspect / clear local memory
+- **Files** — preview / delete artifacts under `outputs/`
+- **Settings** — local backend knobs, persisted to `.env`
 
 ```bash
 python scripts/web/app.py

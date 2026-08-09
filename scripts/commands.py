@@ -11,8 +11,6 @@ from execute_code import execute_python_file
 from json_parser import fix_and_parse_json
 from image_gen import generate_image
 from duckduckgo_search import DDGS
-from googleapiclient.discovery import build
-from googleapiclient.errors import HttpError
 
 cfg = Config()
 

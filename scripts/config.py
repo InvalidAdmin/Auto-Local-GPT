@@ -50,8 +50,12 @@ class Config(metaclass=Singleton):
         self.speak_mode = False
 
         self.ai_settings_file = os.getenv("AI_SETTINGS_FILE", "ai_settings.yaml")
-        self.fast_llm_model = os.getenv("FAST_LLM_MODEL")
-        self.smart_llm_model = os.getenv("SMART_LLM_MODEL")
+        self.fast_llm_model = os.getenv(
+            "FAST_LLM_MODEL", "./models/your_fast_model.gguf"
+        )
+        self.smart_llm_model = os.getenv(
+            "SMART_LLM_MODEL", "./models/your_smart_model.gguf"
+        )
         self.fast_token_limit = _env_int("FAST_TOKEN_LIMIT", 1500)
         self.smart_token_limit = _env_int("SMART_TOKEN_LIMIT", 2000)
 

@@ -24,12 +24,14 @@
         <button class="nav-item active" data-view="task">New Task</button>
         <button class="nav-item" data-view="agents">Agents</button>
         <button class="nav-item" data-view="models">Models</button>
+        <button class="nav-item" data-view="memory">Memory</button>
         <button class="nav-item" data-view="files">Files</button>
         <button class="nav-item" data-view="settings">Settings</button>
       </nav>
 
       <div class="sidebar-footer">
         <div id="backend-pill" class="pill">backend: …</div>
+        <div id="setup-pill" class="pill muted">setup: …</div>
       </div>
     </aside>
 
@@ -40,15 +42,26 @@
         <div id="session-pill" class="pill muted">idle</div>
       </header>
 
+      <div id="setup-banner" class="setup-banner hidden" role="status"></div>
+
       <section class="view" id="view-task">
         <div class="hero-row">
           <div>
-            <p class="lede">Describe a goal, run the agent against your local model, and approve each action.</p>
+            <p class="lede">Describe a goal, verify the local model with Test chat, then run the agent and approve each action.</p>
           </div>
           <div class="actions">
             <button id="btn-start" class="primary">Run agent</button>
             <button id="btn-stop" class="ghost">Stop</button>
           </div>
+        </div>
+
+        <div class="panel" id="test-chat-panel">
+          <div class="panel-title">Test chat <span class="muted">(before autonomous mode)</span></div>
+          <div class="row">
+            <input id="test-chat-input" placeholder="Say hello to verify local inference…" />
+            <button id="btn-test-chat" class="ghost">Send test</button>
+          </div>
+          <pre id="test-chat-result" class="code-block compact">No test yet.</pre>
         </div>
 
         <div class="grid-2">
@@ -59,12 +72,21 @@
               <label class="check"><input type="checkbox" id="auto-authorize" /> Auto-approve commands</label>
               <label class="check"><input type="checkbox" id="continuous" /> Continuous mode</label>
             </div>
+            <div id="run-progress" class="run-progress hidden">
+              <div class="progress-track"><div class="progress-bar" id="progress-bar"></div></div>
+              <div class="progress-meta">
+                <span id="progress-label">Idle</span>
+                <span id="progress-steps">step 0</span>
+                <span id="progress-elapsed">0s</span>
+              </div>
+            </div>
           </div>
           <div class="panel">
             <label>Pending command</label>
-            <pre id="pending-command" class="code-block">None</pre>
+            <div id="pending-command" class="pending-panel">None — waiting for the agent to propose an action.</div>
             <div class="actions">
               <button id="btn-approve" class="primary" disabled>Approve (y)</button>
+              <button id="btn-approve-3" class="ghost" disabled>Approve ×3</button>
               <button id="btn-reject" class="ghost" disabled>Stop (n)</button>
             </div>
             <input id="feedback" placeholder="Or send feedback instead of approving…" />
@@ -73,7 +95,7 @@
         </div>
 
         <div class="panel log-panel">
-          <div class="panel-title">Run timeline</div>
+          <div class="panel-title">Conversation</div>
           <div id="event-log" class="event-log"></div>
         </div>
       </section>
@@ -93,7 +115,7 @@
       </section>
 
       <section class="view hidden" id="view-models">
-        <p class="lede">Probe local backends and manage GGUF weights. Hugging Face is download-only.</p>
+        <p class="lede">Probe local backends and manage GGUF weights. Hugging Face is download-only. Click <strong>Use</strong> to select a model.</p>
         <div class="grid-2">
           <div class="panel">
             <div class="panel-title">Backends</div>
@@ -114,16 +136,38 @@
         </div>
       </section>
 
-      <section class="view hidden" id="view-files">
-        <p class="lede">Artifacts written under <code>outputs/</code>.</p>
+      <section class="view hidden" id="view-memory">
+        <p class="lede">Inspect what the local agent has stored in memory for this workspace.</p>
         <div class="panel">
-          <div id="file-list" class="list"></div>
-          <button id="btn-refresh-files" class="ghost">Refresh</button>
+          <div class="row">
+            <div class="panel-title">Memory entries</div>
+            <button id="btn-refresh-memory" class="ghost">Refresh</button>
+            <button id="btn-clear-memory" class="ghost">Clear memory</button>
+          </div>
+          <div id="memory-meta" class="status"></div>
+          <div id="memory-list" class="list"></div>
+        </div>
+      </section>
+
+      <section class="view hidden" id="view-files">
+        <p class="lede">Artifacts written under <code>outputs/</code>. Preview text files or delete them.</p>
+        <div class="grid-2">
+          <div class="panel">
+            <div class="row">
+              <div class="panel-title">Files</div>
+              <button id="btn-refresh-files" class="ghost">Refresh</button>
+            </div>
+            <div id="file-list" class="list"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-title">Preview</div>
+            <pre id="file-preview" class="code-block">Select a file to preview.</pre>
+          </div>
         </div>
       </section>
 
       <section class="view hidden" id="view-settings">
-        <p class="lede">Local inference settings for this process. Persist permanently via <code>.env</code>.</p>
+        <p class="lede">Local inference settings. Changes are saved to <code>.env</code> for the next launch.</p>
         <div class="panel form">
           <label>Inference backend</label>
           <select id="set-backend">
@@ -143,9 +187,19 @@
           <label class="check"><input type="checkbox" id="set-json" /> Force JSON output</label>
           <label>Ollama host</label>
           <input id="set-ollama" />
+          <label>Ollama model id</label>
+          <input id="set-ollama-model" />
           <label>LM Studio base URL</label>
           <input id="set-lmstudio" />
-          <button id="btn-save-settings" class="primary">Apply settings</button>
+          <label>OpenAI-compat base URL</label>
+          <input id="set-openai-compat" />
+          <label>Local API key <span class="muted">(LM Studio / openai-compat; optional)</span></label>
+          <input id="set-local-api-key" type="password" autocomplete="off" placeholder="lm-studio or your server key" />
+          <label class="check"><input type="checkbox" id="set-show-api-key" /> Show API key</label>
+          <label>Hugging Face token <span class="muted">(download-only)</span></label>
+          <input id="set-hf-token" type="password" autocomplete="off" placeholder="optional hf_… token" />
+          <label class="check"><input type="checkbox" id="set-persist" checked /> Persist to .env</label>
+          <button id="btn-save-settings" class="primary">Save settings</button>
           <div id="settings-status" class="status"></div>
         </div>
       </section>
