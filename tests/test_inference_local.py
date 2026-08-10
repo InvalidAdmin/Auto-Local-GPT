@@ -60,13 +60,16 @@ class OpenAICompatConstructionTests(unittest.TestCase):
 class ConfigInferenceDefaultsTests(unittest.TestCase):
     def test_defaults(self):
         # Ensure Config can load without a fully populated .env
-        os.environ.setdefault("TEMPERATURE", "0.36")
-        os.environ.setdefault("EMBED_DIM", "4096")
-        os.environ.setdefault("GPU_LAYERS", "0")
+        os.environ["TEMPERATURE"] = "0.36"
+        os.environ["EMBED_DIM"] = "4096"
+        os.environ["GPU_LAYERS"] = "0"
+        # Isolate from developer .env overrides in the workspace
+        os.environ["INFERENCE_BACKEND"] = "llama.cpp"
         from config import Config
 
         # Reset singleton for a clean read
         Config._instances = {}
+        # Force re-read of env by constructing after overrides
         cfg = Config()
         self.assertEqual(cfg.inference_backend, "llama.cpp")
         self.assertTrue(cfg.force_json)

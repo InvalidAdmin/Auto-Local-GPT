@@ -66,15 +66,23 @@ def chat_with_ai(
         Returns:
         str: The AI's response.
         """
-        model = cfg.fast_llm_model # TODO: Change model from hardcode to argument
+        # Prefer the smart/coding model; fall back to fast for older configs.
+        model = cfg.smart_llm_model or cfg.fast_llm_model
         # Reserve 1000 tokens for the response
-        
+
         if cfg.debug:
             print(f"Token limit: {token_limit}")
-            
+
         send_token_limit = token_limit - 1000
 
-        relevant_memory = permanent_memory.get_relevant(str(full_message_history[-5:]), 10)
+        try:
+            relevant_memory = permanent_memory.get_relevant(
+                str(full_message_history[-5:]), 10
+            )
+        except Exception as exc:  # noqa: BLE001
+            if cfg.debug:
+                print(f"Memory lookup failed, continuing without recall: {exc}")
+            relevant_memory = []
 
         if cfg.debug:
             print('Memory Stats: ', permanent_memory.get_stats())

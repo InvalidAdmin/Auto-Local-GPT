@@ -47,19 +47,32 @@ class LocalCache(MemoryProviderSingleton):
         """
         if 'Command Error:' in text:
             return ""
+        try:
+            embedding = get_ada_embedding(text)
+            vector = np.array(embedding).astype(np.float32)
+            vector = vector[np.newaxis, :]
+        except Exception as exc:  # noqa: BLE001
+            # Soft-fail when llama.cpp / embeddings are unavailable (e.g. LM Studio only).
+            print(f"LocalCache embedding failed, storing text with zero vector: {exc}")
+            vector = np.zeros((1, EMBED_DIM), dtype=np.float32)
+
         self.data.texts.append(text)
-
-        embedding = get_ada_embedding(text)
-
-        vector = np.array(embedding).astype(np.float32)
-        vector = vector[np.newaxis, :]
-        self.data.embeddings = np.concatenate(
-            [
-                vector,
-                self.data.embeddings,
-            ],
-            axis=0,
-        )
+        if self.data.embeddings.size == 0:
+            self.data.embeddings = vector
+        elif self.data.embeddings.shape[1] != vector.shape[1]:
+            # Dimension mismatch — pad/truncate to existing matrix width
+            width = self.data.embeddings.shape[1]
+            if vector.shape[1] < width:
+                pad = np.zeros((1, width - vector.shape[1]), dtype=np.float32)
+                vector = np.concatenate([vector, pad], axis=1)
+            else:
+                vector = vector[:, :width]
+            self.data.embeddings = np.concatenate([vector, self.data.embeddings], axis=0)
+        else:
+            self.data.embeddings = np.concatenate(
+                [vector, self.data.embeddings],
+                axis=0,
+            )
 
         with open(self.filename, 'wb') as f:
             out = orjson.dumps(
@@ -100,13 +113,18 @@ class LocalCache(MemoryProviderSingleton):
 
         Returns: List[str]
         """
-        embedding = get_ada_embedding(text)
-
-        scores = np.dot(self.data.embeddings, embedding)
-
-        top_k_indices = np.argsort(scores)[-k:][::-1]
-
-        return [self.data.texts[i] for i in top_k_indices]
+        if not self.data.texts:
+            return []
+        if self.data.embeddings.size == 0:
+            return list(reversed(self.data.texts[-k:]))
+        try:
+            embedding = get_ada_embedding(text)
+            scores = np.dot(self.data.embeddings, embedding)
+            top_k_indices = np.argsort(scores)[-k:][::-1]
+            return [self.data.texts[i] for i in top_k_indices]
+        except Exception as exc:  # noqa: BLE001
+            print(f"LocalCache get_relevant failed, using recency: {exc}")
+            return list(reversed(self.data.texts[-k:]))
 
     def get_stats(self):
         """

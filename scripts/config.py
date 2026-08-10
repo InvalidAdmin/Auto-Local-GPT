@@ -50,8 +50,12 @@ class Config(metaclass=Singleton):
         self.speak_mode = False
 
         self.ai_settings_file = os.getenv("AI_SETTINGS_FILE", "ai_settings.yaml")
-        self.fast_llm_model = os.getenv("FAST_LLM_MODEL")
-        self.smart_llm_model = os.getenv("SMART_LLM_MODEL")
+        self.fast_llm_model = os.getenv(
+            "FAST_LLM_MODEL", "./models/your_fast_model.gguf"
+        )
+        self.smart_llm_model = os.getenv(
+            "SMART_LLM_MODEL", "./models/your_smart_model.gguf"
+        )
         self.fast_token_limit = _env_int("FAST_TOKEN_LIMIT", 1500)
         self.smart_token_limit = _env_int("SMART_TOKEN_LIMIT", 2000)
 
@@ -72,6 +76,21 @@ class Config(metaclass=Singleton):
         self.openai_compat_model = os.getenv("OPENAI_COMPAT_MODEL")
         self.local_openai_api_key = os.getenv("LOCAL_OPENAI_API_KEY", "local-no-key")
         self.model_search_paths = os.getenv("MODEL_SEARCH_PATHS", "")
+        self.json_mode = os.getenv("JSON_MODE", "auto")  # auto|response_format|prompt|off
+        self.agent_max_retries = _env_int("AGENT_MAX_RETRIES", 2)
+        self.agent_max_steps = _env_int("AGENT_MAX_STEPS", 50)
+        self.execute_local_commands = (
+            os.getenv("EXECUTE_LOCAL_COMMANDS", "False") == "True"
+        )
+        self.workspace_dir = os.getenv("WORKSPACE_DIR", "auto_gpt_workspace")
+        self.allowed_commands = os.getenv(
+            "ALLOWED_COMMANDS",
+            "google,browse_website,write_to_file,read_file,append_to_file,"
+            "delete_file,search_files,evaluate_code,improve_code,write_tests,"
+            "execute_python_file,do_nothing,task_complete,get_text_summary,"
+            "get_hyperlinks,memory_add",
+        )
+        self.memory_buffer_size = _env_int("MEMORY_BUFFER_SIZE", 200)
         self.web_host = os.getenv("WEB_HOST", "127.0.0.1")
         self.web_port = _env_int("WEB_PORT", 7860)
 
@@ -100,11 +119,16 @@ class Config(metaclass=Singleton):
         self.redis_port = os.getenv("REDIS_PORT", "6379")
         self.redis_password = os.getenv("REDIS_PASSWORD", "")
         self.wipe_redis_on_start = os.getenv("WIPE_REDIS_ON_START", "True") == "True"
-        self.memory_index = os.getenv("MEMORY_INDEX", "auto-gpt")
-        self.memory_backend = os.getenv("MEMORY_BACKEND", "local")
+        self.memory_index = os.getenv("MEMORY_INDEX", "auto-local-gpt")
+        # local | buffer | auto | redis | pinecone
+        # auto picks buffer for server backends (LM Studio/Ollama) and local for llama.cpp
+        self.memory_backend = os.getenv("MEMORY_BACKEND", "auto")
 
         self.EMBED_DIM = _env_int("EMBED_DIM", 4096)
         self.temperature = _env_float("TEMPERATURE", 0.36)
+
+    def allowed_command_set(self) -> set:
+        return {part.strip() for part in (self.allowed_commands or "").split(",") if part.strip()}
 
     def set_ai_settings_file(self, value: str):
         self.ai_settings_file = value

@@ -11,8 +11,6 @@ from execute_code import execute_python_file
 from json_parser import fix_and_parse_json
 from image_gen import generate_image
 from duckduckgo_search import DDGS
-from googleapiclient.discovery import build
-from googleapiclient.errors import HttpError
 
 cfg = Config()
 
@@ -50,9 +48,29 @@ def get_command(response):
         return "Error:", str(e)
 
 
+def _allowed_command_set():
+    raw = getattr(cfg, "allowed_commands", "") or ""
+    return {part.strip() for part in raw.split(",") if part.strip()}
+
+
 def execute_command(command_name, arguments):
     """Execute the command and return the result"""
     memory = get_memory(cfg)
+    allowed = _allowed_command_set()
+    if allowed and command_name not in allowed:
+        return (
+            f"Error: command '{command_name}' is not permitted. "
+            f"Allowed: {', '.join(sorted(allowed))}"
+        )
+
+    # Local code execution is gated separately for safety.
+    if command_name == "execute_python_file" and not getattr(
+        cfg, "execute_local_commands", False
+    ):
+        return (
+            "Error: EXECUTE_LOCAL_COMMANDS is False. "
+            "Enable it in Settings before running Python files."
+        )
 
     try:
         if command_name == "google":
@@ -108,7 +126,10 @@ def execute_command(command_name, arguments):
         elif command_name == "do_nothing":
             return "No action performed."
         elif command_name == "task_complete":
-            shutdown()
+            reason = ""
+            if isinstance(arguments, dict):
+                reason = arguments.get("reason", "")
+            return f"Task complete: {reason or 'done'}"
         else:
             return f"Unknown command '{command_name}'. Please refer to the 'COMMANDS' list for availabe commands and only respond in the specified JSON format."
     # All errors, return "Error: + error message"

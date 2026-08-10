@@ -48,6 +48,7 @@ def create_backend(cfg=None) -> InferenceBackend:
             api_key=getattr(cfg, "local_openai_api_key", "lm-studio"),
             model=getattr(cfg, "openai_compat_model", None) or model,
             label="lm-studio",
+            json_mode=getattr(cfg, "json_mode", "auto"),
         )
 
     if kind in {"openai-compat", "openai_compatible", "llama.cpp-server", "llamacpp-server"}:
@@ -56,6 +57,7 @@ def create_backend(cfg=None) -> InferenceBackend:
             api_key=getattr(cfg, "local_openai_api_key", "local-no-key"),
             model=getattr(cfg, "openai_compat_model", None) or model,
             label="openai-compat",
+            json_mode=getattr(cfg, "json_mode", "auto"),
         )
 
     raise ValueError(
@@ -92,14 +94,18 @@ def probe_backends(cfg=None) -> list[BackendStatus]:
         OpenAICompatBackend(
             base_url=getattr(cfg, "lm_studio_base_url", "http://localhost:1234/v1"),
             api_key=getattr(cfg, "local_openai_api_key", "lm-studio"),
-            model=getattr(cfg, "openai_compat_model", None),
+            model=getattr(cfg, "openai_compat_model", None)
+            or getattr(cfg, "smart_llm_model", None),
             label="lm-studio",
+            json_mode=getattr(cfg, "json_mode", "auto"),
         ),
         OpenAICompatBackend(
             base_url=getattr(cfg, "openai_compat_base_url", "http://localhost:8080/v1"),
             api_key=getattr(cfg, "local_openai_api_key", "local-no-key"),
-            model=getattr(cfg, "openai_compat_model", None),
+            model=getattr(cfg, "openai_compat_model", None)
+            or getattr(cfg, "smart_llm_model", None),
             label="openai-compat",
+            json_mode=getattr(cfg, "json_mode", "auto"),
         ),
     ]
     return [backend.is_available() for backend in probes]
