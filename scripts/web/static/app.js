@@ -1,6 +1,7 @@
 const titles = {
   task: "New Task",
   agents: "Agents",
+  runs: "Runs",
   models: "Models",
   memory: "Memory",
   files: "Files",
@@ -36,6 +37,7 @@ function showView(name) {
   if (name === "agents") loadAgent();
   if (name === "settings") loadSettings();
   if (name === "memory") refreshMemory();
+  if (name === "runs") refreshRuns();
 }
 
 els.nav.forEach((btn) => btn.addEventListener("click", () => showView(btn.dataset.view)));
@@ -459,7 +461,7 @@ async function refreshFiles() {
 async function refreshMemory() {
   const data = await api("/api/memory");
   document.getElementById("memory-meta").textContent =
-    `${data.count || 0} entries · backend ${data.backend || "local"}`;
+    `${data.count || 0} entries · backend=${data.backend || "?"} (configured=${data.configured_backend || "?"})`;
   const root = document.getElementById("memory-list");
   if (!data.items?.length) {
     root.innerHTML = `<div class="list-item"><div class="meta">Memory is empty.</div></div>`;
@@ -479,6 +481,53 @@ async function refreshMemory() {
     .join("");
 }
 
+async function refreshRuns() {
+  const data = await api("/api/runs");
+  const root = document.getElementById("runs-list");
+  if (!data.runs?.length) {
+    root.innerHTML = `<div class="list-item"><div class="meta">No saved runs yet. Start a task to create one.</div></div>`;
+    return;
+  }
+  root.innerHTML = data.runs
+    .map(
+      (run) => `<div class="list-item">
+        <div>
+          <div class="title">${escapeHtml(run.title || run.id)}</div>
+          <div class="meta">${escapeHtml(run.id)} · ${escapeHtml(run.status || "?")} · steps ${run.step_count || 0}</div>
+        </div>
+        <div class="row">
+          <button class="ghost" data-resume-run="${escapeHtml(run.id)}">Resume</button>
+          <button class="ghost" data-delete-run="${escapeHtml(run.id)}">Delete</button>
+        </div>
+      </div>`,
+    )
+    .join("");
+  root.querySelectorAll("[data-resume-run]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      try {
+        await api(`/api/runs/${encodeURIComponent(btn.dataset.resumeRun)}/resume`, {
+          method: "POST",
+          body: JSON.stringify({
+            continuous: document.getElementById("continuous")?.checked || false,
+            auto_authorize: document.getElementById("auto-authorize")?.checked || false,
+          }),
+        });
+        showView("task");
+        await refreshSession();
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+  });
+  root.querySelectorAll("[data-delete-run]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      if (!confirm(`Delete run ${btn.dataset.deleteRun}?`)) return;
+      await api(`/api/runs/${encodeURIComponent(btn.dataset.deleteRun)}`, { method: "DELETE" });
+      await refreshRuns();
+    });
+  });
+}
+
 async function loadAgent() {
   const agent = await api("/api/agent");
   document.getElementById("ai-name").value = agent.ai_name || "";
@@ -494,6 +543,18 @@ async function loadSettings() {
   document.getElementById("set-gpu").value = s.gpu_layers ?? 0;
   document.getElementById("set-ctx").value = s.n_ctx ?? 2048;
   document.getElementById("set-json").checked = !!s.force_json;
+  const jsonMode = document.getElementById("set-json-mode");
+  if (jsonMode) jsonMode.value = s.json_mode || "auto";
+  const memBackend = document.getElementById("set-memory-backend");
+  if (memBackend) memBackend.value = s.memory_backend || "auto";
+  const execLocal = document.getElementById("set-exec-local");
+  if (execLocal) execLocal.checked = !!s.execute_local_commands;
+  const workspace = document.getElementById("set-workspace");
+  if (workspace) workspace.value = s.workspace_dir || "auto_gpt_workspace";
+  const maxSteps = document.getElementById("set-max-steps");
+  if (maxSteps) maxSteps.value = s.agent_max_steps ?? 50;
+  const maxRetries = document.getElementById("set-max-retries");
+  if (maxRetries) maxRetries.value = s.agent_max_retries ?? 2;
   document.getElementById("set-ollama").value = s.ollama_host || "";
   document.getElementById("set-ollama-model").value = s.ollama_model || "";
   document.getElementById("set-lmstudio").value = s.lm_studio_base_url || "";
@@ -601,6 +662,7 @@ document.getElementById("btn-save-agent").addEventListener("click", async () => 
 document.getElementById("btn-refresh-backends").addEventListener("click", refreshModels);
 document.getElementById("btn-refresh-files").addEventListener("click", refreshFiles);
 document.getElementById("btn-refresh-memory").addEventListener("click", refreshMemory);
+document.getElementById("btn-refresh-runs")?.addEventListener("click", refreshRuns);
 document.getElementById("btn-clear-memory").addEventListener("click", async () => {
   if (!confirm("Clear all local memory entries?")) return;
   await api("/api/memory/clear", { method: "POST", body: "{}" });
@@ -637,6 +699,12 @@ document.getElementById("btn-save-settings").addEventListener("click", async () 
         gpu_layers: Number(document.getElementById("set-gpu").value),
         n_ctx: Number(document.getElementById("set-ctx").value),
         force_json: document.getElementById("set-json").checked,
+        json_mode: document.getElementById("set-json-mode")?.value || "auto",
+        memory_backend: document.getElementById("set-memory-backend")?.value || "auto",
+        execute_local_commands: document.getElementById("set-exec-local")?.checked || false,
+        workspace_dir: document.getElementById("set-workspace")?.value || "auto_gpt_workspace",
+        agent_max_steps: Number(document.getElementById("set-max-steps")?.value || 50),
+        agent_max_retries: Number(document.getElementById("set-max-retries")?.value || 2),
         ollama_host: document.getElementById("set-ollama").value,
         ollama_model: document.getElementById("set-ollama-model").value,
         lm_studio_base_url: document.getElementById("set-lmstudio").value,

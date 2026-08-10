@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from inference import iter_model_files, probe_backends, resolve_model_path
+from inference.openai_compat_backend import resolve_model_id
 
 
 def compute_setup_status(cfg) -> dict[str, Any]:
@@ -13,7 +14,6 @@ def compute_setup_status(cfg) -> dict[str, Any]:
     probes = probe_backends(cfg)
     active = next((p for p in probes if p.name == _probe_name(backend_name)), None)
     if active is None and probes:
-        # Fall back to first probe with matching family label
         wanted = _probe_name(backend_name)
         active = next((p for p in probes if p.name == wanted), probes[0])
 
@@ -40,7 +40,8 @@ def compute_setup_status(cfg) -> dict[str, Any]:
             f"{active.detail if active else 'unavailable'}"
         )
 
-    if backend_name in {"llama.cpp", "llamacpp", "llama_cpp", "gguf"}:
+    kind = backend_name.strip().lower()
+    if kind in {"llama.cpp", "llamacpp", "llama_cpp", "gguf"}:
         model_ok = model_exists
         steps.append(
             {
@@ -62,23 +63,58 @@ def compute_setup_status(cfg) -> dict[str, Any]:
                     "SMART_LLM_MODEL at an existing file."
                 )
     else:
-        # Server-backed backends: availability implies a reachable daemon.
-        model_ok = backend_ok
+        # Server-backed backends: require reachable daemon + loadable model id.
+        server_models = list((active.models if active else None) or [])
+        configured = (
+            getattr(cfg, "openai_compat_model", None)
+            or model_path
+            or getattr(cfg, "ollama_model", None)
+        )
+        resolved_id = resolve_model_id(configured, server_models) if server_models else configured
+        if not backend_ok:
+            model_ok = False
+            detail = "server unavailable"
+        elif not server_models:
+            model_ok = False
+            detail = "no models loaded on server"
+            issues.append(
+                f"{backend_name} is reachable but has no loaded models. "
+                "Load a model in LM Studio / Ollama first."
+            )
+        elif configured and resolved_id not in server_models:
+            # resolve_model_id may return configured even when unmatched
+            fuzzy = resolve_model_id(configured, server_models)
+            model_ok = fuzzy in server_models
+            detail = f"configured={configured}; resolved={fuzzy}"
+            if not model_ok:
+                issues.append(
+                    f"Configured model '{configured}' not found on {backend_name}. "
+                    f"Available: {', '.join(server_models[:5])}"
+                )
+        else:
+            model_ok = True
+            detail = (
+                f"resolved={resolved_id}"
+                if resolved_id
+                else ", ".join(server_models[:3])
+            )
+
         steps.append(
             {
                 "id": "model",
                 "label": "Model reachable via local server",
                 "done": model_ok,
-                "detail": (
-                    ", ".join((active.models or [])[:3])
-                    if active and active.models
-                    else (model_path or "server default")
-                ),
+                "detail": detail,
             }
         )
 
     grammar = Path(getattr(cfg, "json_grammar_path", "./grammars/json.gbnf"))
-    grammar_ok = grammar.exists() or backend_name != "llama.cpp"
+    grammar_ok = grammar.exists() or kind not in {
+        "llama.cpp",
+        "llamacpp",
+        "llama_cpp",
+        "gguf",
+    }
     steps.append(
         {
             "id": "grammar",

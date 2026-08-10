@@ -29,7 +29,8 @@ from inference import (  # noqa: E402
     iter_model_files,
     probe_backends,
 )
-from memory import get_memory  # noqa: E402
+from memory import get_memory, resolved_memory_backend  # noqa: E402
+import run_store  # noqa: E402
 from setup_status import compute_setup_status  # noqa: E402
 
 app = Flask(
@@ -55,6 +56,7 @@ SETTINGS_ENV_KEYS = {
     "gpu_layers": "GPU_LAYERS",
     "n_ctx": "N_CTX",
     "force_json": "FORCE_JSON",
+    "json_mode": "JSON_MODE",
     "ollama_host": "OLLAMA_HOST",
     "ollama_model": "OLLAMA_MODEL",
     "lm_studio_base_url": "LM_STUDIO_BASE_URL",
@@ -63,6 +65,10 @@ SETTINGS_ENV_KEYS = {
     "local_openai_api_key": "LOCAL_OPENAI_API_KEY",
     "huggingface_api_token": "HUGGINGFACE_API_TOKEN",
     "memory_backend": "MEMORY_BACKEND",
+    "execute_local_commands": "EXECUTE_LOCAL_COMMANDS",
+    "workspace_dir": "WORKSPACE_DIR",
+    "agent_max_steps": "AGENT_MAX_STEPS",
+    "agent_max_retries": "AGENT_MAX_RETRIES",
     "debug": "DEBUG",
     "json_grammar_path": "JSON_GRAMMAR_PATH",
 }
@@ -91,6 +97,19 @@ def _serialize_config(ai: AIConfig) -> dict:
     }
 
 
+def _persist_session_run(session: AgentSession | None):
+    if session is None or not session.run_id:
+        return
+    snap = session.snapshot()
+    snap["id"] = session.run_id
+    run_store.save_run(REPO_ROOT, snap)
+
+
+def _on_session_event(_event: dict):
+    # Persist occasionally (every event is fine; files are small).
+    _persist_session_run(SESSION)
+
+
 def _apply_settings(payload: dict, *, persist: bool) -> dict:
     mapping = {
         "inference_backend": "inference_backend",
@@ -100,6 +119,7 @@ def _apply_settings(payload: dict, *, persist: bool) -> dict:
         "gpu_layers": "gpu_layers",
         "n_ctx": "n_ctx",
         "force_json": "force_json",
+        "json_mode": "json_mode",
         "ollama_host": "ollama_host",
         "ollama_model": "ollama_model",
         "lm_studio_base_url": "lm_studio_base_url",
@@ -108,6 +128,10 @@ def _apply_settings(payload: dict, *, persist: bool) -> dict:
         "local_openai_api_key": "local_openai_api_key",
         "huggingface_api_token": "huggingface_api_token",
         "memory_backend": "memory_backend",
+        "execute_local_commands": "execute_local_commands",
+        "workspace_dir": "workspace_dir",
+        "agent_max_steps": "agent_max_steps",
+        "agent_max_retries": "agent_max_retries",
         "debug": "debug",
         "json_grammar_path": "json_grammar_path",
     }
@@ -118,10 +142,15 @@ def _apply_settings(payload: dict, *, persist: bool) -> dict:
         value = payload[key]
         if attr in {"temperature"}:
             value = float(value)
-        elif attr in {"gpu_layers", "n_ctx"}:
+        elif attr in {"gpu_layers", "n_ctx", "agent_max_steps", "agent_max_retries"}:
             value = int(value)
-        elif attr in {"force_json", "debug"}:
-            value = bool(value)
+        elif attr in {"force_json", "debug", "execute_local_commands"}:
+            value = bool(value) if not isinstance(value, str) else value in {
+                "True",
+                "true",
+                "1",
+                "yes",
+            }
         setattr(cfg, attr, value)
         changed[attr] = value
 
@@ -185,6 +214,8 @@ def _active_session_state() -> dict:
         "agent": _serialize_config(SESSION.ai_config),
         "backend": cfg.inference_backend,
         "model": cfg.smart_llm_model,
+        "run_id": SESSION.run_id,
+        "last_error": SESSION.last_error,
     }
 
 
@@ -322,7 +353,14 @@ def api_models_select():
     if not path:
         return jsonify({"error": "path is required"}), 400
     persist = bool(payload.get("persist", True))
-    result = _apply_settings({"smart_llm_model": path, "fast_llm_model": path}, persist=persist)
+    updates = {"smart_llm_model": path, "fast_llm_model": path}
+    # For server backends, also pin the OpenAI-compat / Ollama model id.
+    kind = (cfg.inference_backend or "").strip().lower()
+    if kind in {"lm-studio", "lmstudio", "lm_studio", "openai-compat", "openai_compatible"}:
+        updates["openai_compat_model"] = path
+    if kind == "ollama":
+        updates["ollama_model"] = path
+    result = _apply_settings(updates, persist=persist)
     return jsonify({"ok": True, "smart_llm_model": cfg.smart_llm_model, **result})
 
 
@@ -397,12 +435,17 @@ def api_session_start():
 
     continuous = bool(payload.get("continuous", False))
     auto_authorize = bool(payload.get("auto_authorize", False))
+    run_id = payload.get("run_id") or run_store.new_run_id()
     SESSION = AgentSession(
         cfg=cfg,
         ai_config=ai,
         continuous=continuous,
         auto_authorize=auto_authorize,
+        on_event=_on_session_event,
+        run_id=run_id,
     )
+    SESSION.emit("status", message="Run started", phase="start")
+    _persist_session_run(SESSION)
     SESSION.run_background(max_steps=payload.get("max_steps"))
     return jsonify(_active_session_state())
 
@@ -421,6 +464,7 @@ def api_session_approve():
         decision=decision,
         feedback=payload.get("feedback", ""),
     )
+    _persist_session_run(SESSION)
     return jsonify({"result": result, "session": _active_session_state()})
 
 @app.post("/api/session/stop")
@@ -428,6 +472,62 @@ def api_session_stop():
     if SESSION is None:
         return jsonify({"ok": True})
     SESSION.stop()
+    _persist_session_run(SESSION)
+    return jsonify(_active_session_state())
+
+
+@app.get("/api/runs")
+def api_runs_list():
+    return jsonify({"runs": run_store.list_runs(REPO_ROOT)})
+
+
+@app.get("/api/runs/<run_id>")
+def api_runs_get(run_id: str):
+    data = run_store.load_run(REPO_ROOT, run_id)
+    if not data:
+        return jsonify({"error": "run not found"}), 404
+    return jsonify(data)
+
+
+@app.delete("/api/runs/<run_id>")
+def api_runs_delete(run_id: str):
+    ok = run_store.delete_run(REPO_ROOT, run_id)
+    if not ok:
+        return jsonify({"error": "run not found"}), 404
+    return jsonify({"ok": True})
+
+
+@app.post("/api/runs/<run_id>/resume")
+def api_runs_resume(run_id: str):
+    global SESSION
+    data = run_store.load_run(REPO_ROOT, run_id)
+    if not data:
+        return jsonify({"error": "run not found"}), 404
+    if SESSION and SESSION.running:
+        return jsonify({"error": "Session already running"}), 409
+
+    agent = data.get("agent") or {}
+    ai = AIConfig(
+        ai_name=agent.get("ai_name") or "Local-GPT",
+        ai_role=agent.get("ai_role")
+        or "an autonomous local agent that completes goals offline",
+        ai_goals=agent.get("ai_goals") or ["Continue previous run"],
+    )
+    payload = request.get_json(force=True, silent=True) or {}
+    SESSION = AgentSession(
+        cfg=cfg,
+        ai_config=ai,
+        continuous=bool(payload.get("continuous", False)),
+        auto_authorize=bool(payload.get("auto_authorize", False)),
+        on_event=_on_session_event,
+        run_id=run_id,
+    )
+    SESSION.full_message_history = list(data.get("message_history") or [])
+    SESSION.events = list(data.get("events") or [])
+    SESSION.step_count = int(data.get("step_count") or 0)
+    SESSION.emit("status", message="Run resumed", phase="start")
+    _persist_session_run(SESSION)
+    SESSION.run_background(max_steps=payload.get("max_steps"))
     return jsonify(_active_session_state())
 
 
@@ -442,6 +542,7 @@ def api_settings_get():
             "gpu_layers": cfg.gpu_layers,
             "n_ctx": cfg.n_ctx,
             "force_json": cfg.force_json,
+            "json_mode": getattr(cfg, "json_mode", "auto"),
             "ollama_host": cfg.ollama_host,
             "ollama_model": cfg.ollama_model,
             "lm_studio_base_url": cfg.lm_studio_base_url,
@@ -450,6 +551,11 @@ def api_settings_get():
             "local_openai_api_key": cfg.local_openai_api_key or "",
             "huggingface_api_token": cfg.huggingface_api_token or "",
             "memory_backend": cfg.memory_backend,
+            "memory_backend_resolved": resolved_memory_backend(cfg),
+            "execute_local_commands": getattr(cfg, "execute_local_commands", False),
+            "workspace_dir": getattr(cfg, "workspace_dir", "auto_gpt_workspace"),
+            "agent_max_steps": getattr(cfg, "agent_max_steps", 50),
+            "agent_max_retries": getattr(cfg, "agent_max_retries", 2),
             "debug": cfg.debug,
             "json_grammar_path": cfg.json_grammar_path,
             "env_path": str(ENV_PATH),
@@ -472,15 +578,18 @@ def api_settings_post():
 def api_memory():
     memory = get_memory(cfg, init=False)
     items = []
+    backend = getattr(memory, "backend_name", None) or resolved_memory_backend(cfg)
     try:
-        texts = getattr(getattr(memory, "data", None), "texts", None)
-        if texts is None and hasattr(memory, "get_stats"):
-            # Unsupported provider shape — return empty with backend name
+        data = getattr(memory, "data", None)
+        texts = getattr(data, "texts", None)
+        if texts is None and isinstance(data, list):
+            texts = data
+        if texts is None:
             texts = []
         for idx, text in enumerate(texts or []):
             items.append({"index": idx, "text": text})
     except Exception as exc:  # noqa: BLE001
-        return jsonify({"error": str(exc), "items": [], "backend": cfg.memory_backend}), 500
+        return jsonify({"error": str(exc), "items": [], "backend": backend}), 500
 
     stats = None
     try:
@@ -489,7 +598,8 @@ def api_memory():
         stats = None
     return jsonify(
         {
-            "backend": cfg.memory_backend,
+            "backend": backend,
+            "configured_backend": cfg.memory_backend,
             "count": len(items),
             "stats": stats,
             "items": items[-100:],
@@ -502,17 +612,20 @@ def api_memory_clear():
     memory = get_memory(cfg, init=False)
     try:
         message = memory.clear()
-        # Persist empty local cache if applicable
         filename = getattr(memory, "filename", None)
         if filename and hasattr(memory, "data"):
-            try:
-                import orjson
-                from memory.local import SAVE_OPTIONS
+            data = memory.data
+            if isinstance(data, list):
+                Path(filename).write_text("[]", encoding="utf-8")
+            else:
+                try:
+                    import orjson
+                    from memory.local import SAVE_OPTIONS
 
-                with open(filename, "wb") as handle:
-                    handle.write(orjson.dumps(memory.data, option=SAVE_OPTIONS))
-            except Exception:  # noqa: BLE001
-                pass
+                    with open(filename, "wb") as handle:
+                        handle.write(orjson.dumps(data, option=SAVE_OPTIONS))
+                except Exception:  # noqa: BLE001
+                    pass
         return jsonify({"ok": True, "message": message or "cleared"})
     except Exception as exc:  # noqa: BLE001
         return jsonify({"error": str(exc)}), 500

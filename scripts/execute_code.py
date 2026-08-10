@@ -6,6 +6,15 @@ except ImportError:  # pragma: no cover - optional dependency
     docker = None
 
 
+def _workspace_folder() -> str:
+    try:
+        from config import Config
+
+        return getattr(Config(), "workspace_dir", None) or "auto_gpt_workspace"
+    except Exception:  # noqa: BLE001
+        return "auto_gpt_workspace"
+
+
 def execute_python_file(file):
     """Execute a Python file in a Docker container and return the output"""
     if docker is None:
@@ -14,7 +23,7 @@ def execute_python_file(file):
             "Install docker SDK for Python to enable execute_python_file."
         )
 
-    workspace_folder = "auto_gpt_workspace"
+    workspace_folder = _workspace_folder()
 
     print(f"Executing file '{file}' in workspace '{workspace_folder}'")
 

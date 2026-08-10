@@ -133,6 +133,22 @@ class WebApiIntegrationTests(unittest.TestCase):
         res = self.client.get("/api/files/preview?path=outputs/does-not-exist.txt")
         self.assertEqual(res.status_code, 404)
 
+    def test_runs_list_endpoint(self):
+        res = self.client.get("/api/runs")
+        self.assertEqual(res.status_code, 200)
+        data = res.get_json()
+        self.assertIn("runs", data)
+        self.assertIsInstance(data["runs"], list)
+
+    def test_settings_includes_safety_fields(self):
+        res = self.client.get("/api/settings")
+        self.assertEqual(res.status_code, 200)
+        data = res.get_json()
+        self.assertIn("json_mode", data)
+        self.assertIn("execute_local_commands", data)
+        self.assertIn("workspace_dir", data)
+        self.assertIn("memory_backend_resolved", data)
+
 
 if __name__ == "__main__":
     unittest.main()

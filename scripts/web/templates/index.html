@@ -23,6 +23,7 @@
       <nav class="nav">
         <button class="nav-item active" data-view="task">New Task</button>
         <button class="nav-item" data-view="agents">Agents</button>
+        <button class="nav-item" data-view="runs">Runs</button>
         <button class="nav-item" data-view="models">Models</button>
         <button class="nav-item" data-view="memory">Memory</button>
         <button class="nav-item" data-view="files">Files</button>
@@ -114,6 +115,16 @@
         </div>
       </section>
 
+      <section class="view hidden" id="view-runs">
+        <p class="lede">Saved local runs under <code>outputs/runs/</code>. Resume or delete without cloud sync.</p>
+        <div class="panel">
+          <div class="row">
+            <button id="btn-refresh-runs" class="ghost">Refresh</button>
+          </div>
+          <div id="runs-list" class="list"></div>
+        </div>
+      </section>
+
       <section class="view hidden" id="view-models">
         <p class="lede">Probe local backends and manage GGUF weights. Hugging Face is download-only. Click <strong>Use</strong> to select a model.</p>
         <div class="grid-2">
@@ -185,6 +196,26 @@
           <label>Context size</label>
           <input id="set-ctx" type="number" step="1" min="512" />
           <label class="check"><input type="checkbox" id="set-json" /> Force JSON output</label>
+          <label>JSON mode (LM Studio / openai-compat)</label>
+          <select id="set-json-mode">
+            <option value="auto">auto</option>
+            <option value="response_format">response_format</option>
+            <option value="prompt">prompt</option>
+            <option value="off">off</option>
+          </select>
+          <label>Memory backend</label>
+          <select id="set-memory-backend">
+            <option value="auto">auto (buffer for LM Studio/Ollama)</option>
+            <option value="buffer">buffer (no embeddings)</option>
+            <option value="local">local (embeddings)</option>
+          </select>
+          <label class="check"><input type="checkbox" id="set-exec-local" /> Allow execute_python_file</label>
+          <label>Workspace directory</label>
+          <input id="set-workspace" placeholder="auto_gpt_workspace" />
+          <label>Agent max steps</label>
+          <input id="set-max-steps" type="number" step="1" min="1" />
+          <label>Agent JSON repair retries</label>
+          <input id="set-max-retries" type="number" step="1" min="0" />
           <label>Ollama host</label>
           <input id="set-ollama" />
           <label>Ollama model id</label>
