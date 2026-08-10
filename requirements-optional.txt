@@ -1,0 +1,17 @@
+# Optional extras (already soft-failed in code if missing)
+#   .venv/bin/pip install -r requirements-optional.txt
+#   # or:  python install.py --with-optional
+
+# Speech
+playsound==1.2.2
+gTTS==2.3.1
+
+# execute_python_file via Docker
+docker>=6.0.0
+
+# Official Google Custom Search (otherwise DuckDuckGo is used)
+google-api-python-client>=2.100.0
+
+# Alternate memory backends (default is local/buffer)
+redis>=4.5.0
+pinecone-client==2.2.1

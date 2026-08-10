@@ -1,0 +1,7 @@
+# Optional: in-process llama.cpp (GGUF) backend
+# Heavy native build — skip if you only use LM Studio / Ollama / openai-compat.
+#
+#   .venv/bin/pip install -r requirements-llama.txt
+#   # or:  python install.py --with-llama
+
+llama-cpp-python>=0.2.70
