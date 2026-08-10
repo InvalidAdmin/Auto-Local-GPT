@@ -1,22 +1,28 @@
-beautifulsoup4
-colorama==0.4.6
-playsound==1.2.2
-python-dotenv==1.0.0
-pyyaml==6.0.2
-readability-lxml==0.8.1
-requests
-tiktoken==0.3.3
-gTTS==2.3.1
-docker
-duckduckgo-search
-google-api-python-client
-pinecone-client==2.2.1
-redis
-orjson
-Pillow
-llama-cpp-python
-ollama
-openai
-huggingface_hub
-flask
-click
+# Auto-Local-GPT — core runtime dependencies
+# Install:  python install.py
+#           ./install.sh
+# These are enough for the Web UI + LM Studio / Ollama / openai-compat backends.
+# llama.cpp (in-process GGUF) is optional — see requirements-llama.txt
+
+# Config / I/O
+python-dotenv>=1.0.0,<2
+PyYAML>=6.0.2,<7
+orjson>=3.9.0
+requests>=2.31.0
+Pillow>=10.0.0
+numpy>=1.26.0
+
+# Web UI
+flask>=3.0.0,<4
+
+# Local inference clients (lazy-imported; safe if unused)
+openai>=1.30.0
+ollama>=0.3.0
+huggingface_hub>=0.23.0
+
+# Agent helpers
+beautifulsoup4>=4.12.0
+readability-lxml>=0.8.1
+duckduckgo-search>=4.1.0
+tiktoken>=0.5.2
+colorama>=0.4.6,<0.5

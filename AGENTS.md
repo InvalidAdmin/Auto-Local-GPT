@@ -6,10 +6,17 @@ Auto-Local-GPT is a **local-only** autonomous LLM agent (a fork of Auto-GPT). It
 two entry points that share the code in `scripts/`:
 
 - **Web UI** (primary surface): `scripts/web/app.py` — Flask app on `http://127.0.0.1:7860`
-  (sidebar: New Task / Agents / Models / Files / Settings). See `README.md`.
+  (sidebar: New Task / Agents / Runs / Models / Memory / Files / Settings). See `README.md`.
 - **CLI agent**: `scripts/main.py` — interactive terminal loop.
+- **Helpers**: `install.py` / `install.sh` (deps + `.venv`), `run_ui.py` (launch UI).
 
-Dependencies live in a virtualenv at `.venv` (created by the startup update script).
+Dependencies live in a virtualenv at `.venv`. Bootstrap with:
+
+```bash
+python3 install.py          # or ./install.sh
+python3 install.py --dev    # also installs pytest / autopep8
+```
+
 Always invoke tools with `.venv/bin/python`, `.venv/bin/pytest`, etc.
 
 ### Running the apps
@@ -33,8 +40,8 @@ Always invoke tools with `.venv/bin/python`, `.venv/bin/pytest`, etc.
   llama/vicuna models are typically `4096`.
 
 ### Tests / lint
-- Test runner is `pytest` (dev tools `pytest`, `pytest-mock`, `autopep8` are installed by
-  the update script; they are not in `requirements.txt`).
+- Test runner is `pytest` (install with `python3 install.py --dev`; also listed in
+  `requirements-dev.txt`).
 - `tests/test_browse_scrape_text.py` imports `scripts.browse`, which does
   `from config import Config`, so it needs both the repo root and `scripts/` on the path:
   `PYTHONPATH=.:scripts .venv/bin/pytest tests/test_browse_scrape_text.py`.

@@ -1,0 +1,8 @@
+# Dev / CI tools
+#   .venv/bin/pip install -r requirements-dev.txt
+#   # or:  python install.py --dev
+
+-r requirements.txt
+pytest>=7.4.0
+pytest-mock>=3.12.0
+autopep8>=2.0.0

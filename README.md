@@ -18,6 +18,48 @@ The minimum recommended hardware for the project is:
 - A modern high-end CPU with at least 16 threads
 - At least 64GB of RAM
 
+## Install
+
+Python **3.10+** required. From the repo root:
+
+```bash
+# macOS / Linux
+./install.sh
+# or
+python3 install.py
+
+# Windows
+py -3 install.py
+# or
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+What the installer does:
+
+1. Creates a project virtualenv at `.venv/`
+2. Installs core deps from `requirements.txt` (enough for the Web UI + LM Studio / Ollama / openai-compat)
+3. Copies `.env.template` → `.env` if needed
+4. Creates `models/`, `outputs/`, and `auto_gpt_workspace/`
+5. Verifies core imports
+
+Optional flags:
+
+```bash
+python3 install.py --with-llama      # in-process GGUF via llama-cpp-python (slow build)
+python3 install.py --with-optional  # TTS, Docker SDK, Redis, Pinecone, Google search
+python3 install.py --dev            # pytest + autopep8
+python3 install.py --verify-only    # re-check an existing .venv
+```
+
+Dependency files:
+
+| File | Purpose |
+|---|---|
+| `requirements.txt` | Core runtime (UI + local server backends) |
+| `requirements-llama.txt` | Optional llama.cpp / GGUF in-process |
+| `requirements-optional.txt` | TTS, Docker, Redis, Pinecone, Google CSE |
+| `requirements-dev.txt` | Tests / formatting |
+
 ## Local inference backends
 
 Auto-Local-GPT is **local-only**. Cloud chat APIs are not used for inference.
@@ -33,13 +75,17 @@ Hugging Face is used **only to download** model weights into `./models` (or a pa
 
 Model discovery also scans LM Studio caches when present (`~/.cache/lm-studio/models`, `~/.lmstudio/models`, etc.).
 
-### Quick start (CLI)
+### Configure `.env`
 
 ```bash
-cp .env.template .env
-# Point SMART_LLM_MODEL at a local .gguf file
-pip install -r requirements.txt
-python scripts/main.py
+# After install.py, edit .env — example for LM Studio:
+INFERENCE_BACKEND=lm-studio
+LM_STUDIO_BASE_URL=http://localhost:1234/v1
+SMART_LLM_MODEL=your-model-id-as-shown-in-lm-studio
+FAST_LLM_MODEL=your-model-id-as-shown-in-lm-studio
+MEMORY_BACKEND=auto
+# Optional local server key (keep in .env only — never commit):
+# LOCAL_OPENAI_API_KEY=...
 ```
 
 ### Quick start (local web UI)
@@ -48,14 +94,27 @@ The UI follows AutoGPT Platform-style chrome (sidebar + workspace) without cloud
 
 - **New Task** — setup banner, Test chat, run / approve agent actions, progress
 - **Agents** — name, role, goals
-- **Models** — probe backends, click **Use** to select a GGUF, HF download
+- **Runs** — saved local run history / resume
+- **Models** — probe backends, click **Use** to select a model, HF download
 - **Memory** — inspect / clear local memory
 - **Files** — preview / delete artifacts under `outputs/`
 - **Settings** — local backend knobs, persisted to `.env`
 
 ```bash
-python scripts/web/app.py
+# Always run from the repo root (paths + .env are CWD-relative)
+.venv/bin/python scripts/web/app.py
+# or
+.venv/bin/python run_ui.py
+
 # open http://127.0.0.1:7860
+```
+
+Windows: `.venv\Scripts\python.exe scripts\web\app.py`
+
+### Quick start (CLI)
+
+```bash
+.venv/bin/python scripts/main.py
 ```
 
 ## Supported Models
